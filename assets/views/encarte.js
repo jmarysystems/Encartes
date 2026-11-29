@@ -1,7 +1,7 @@
 // Detalhe do encarte: produtos com estoque por loja, importação e edição.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261128a';
-import * as ui from '../ui.js?v=20261128a';
-import { statusDoEncarte } from './encartes.js?v=20261128a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261128b';
+import * as ui from '../ui.js?v=20261128b';
+import { statusDoEncarte } from './encartes.js?v=20261128b';
 
 const separar = (loja) => {
   const nome = loja.nome || '';
