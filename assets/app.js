@@ -1,10 +1,10 @@
 // Shell: login, layout e rota única.
-import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261129b';
-import { SISTEMA } from './config.js?v=20261129b';
-import * as encartes from './views/encartes.js?v=20261129b';
-import * as encarte from './views/encarte.js?v=20261129b';
-import * as dashboard from './views/dashboard.js?v=20261129b';
-import * as ui from './ui.js?v=20261129b';
+import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261129c';
+import { SISTEMA } from './config.js?v=20261129c';
+import * as encartes from './views/encartes.js?v=20261129c';
+import * as encarte from './views/encarte.js?v=20261129c';
+import * as dashboard from './views/dashboard.js?v=20261129c';
+import * as ui from './ui.js?v=20261129c';
 const app = document.getElementById('app');
 let perfil = null;
 

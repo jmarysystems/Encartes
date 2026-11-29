@@ -1,7 +1,7 @@
 // Dashboard de encartes: resumo geral, por mês e por encarte.
-import { listar } from '../api.js?v=20261129b';
-import * as ui from '../ui.js?v=20261129b';
-import { statusDoEncarte } from './encartes.js?v=20261129b';
+import { listar } from '../api.js?v=20261129c';
+import * as ui from '../ui.js?v=20261129c';
+import { statusDoEncarte } from './encartes.js?v=20261129c';
 
 const mesDe = (data) => {
   if (!data) return 'Sem data';

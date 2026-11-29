@@ -1,7 +1,7 @@
 // Detalhe do encarte: produtos com estoque por loja, filtros, importação e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129b';
-import * as ui from '../ui.js?v=20261129b';
-import { statusDoEncarte } from './encartes.js?v=20261129b';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129c';
+import * as ui from '../ui.js?v=20261129c';
+import { statusDoEncarte } from './encartes.js?v=20261129c';
 
 const separar = (loja) => {
   const nome = loja.nome || '';
@@ -582,8 +582,20 @@ export async function render(raiz, ctx, encarteId) {
       corpo: `
         <label class="campo"><span>Pesquisar produto (SKU, EAN ou descrição)</span>
           <input type="search" id="busca" autofocus placeholder="digite para procurar"></label>
-        <div id="resultados" style="max-height:320px;overflow:auto;margin-top:8px"></div>
+        <div id="resultados" style="max-height:280px;overflow:auto;margin-top:8px"></div>
         <div class="sub" id="selecionado" style="margin-top:8px"></div>
+
+        <div class="grade grade-2" style="margin-top:12px">
+          <label class="campo"><span>Preço de venda (R$)</span>
+            <input id="preco" type="number" step="0.01" value="0"></label>
+        </div>
+
+        <div class="grade grade-2" style="margin-top:6px">
+          ${colunas.map((c) => `<label class="campo"><span>${ui.esc(c.codigo)} — ${
+            ui.esc(c.cidade)}</span>
+            <input id="estoque-${ui.esc(c.id)}" type="number" step="0.001" value="0"></label>`).join('')}
+        </div>
+
         <div class="linha-acoes" style="margin-top:12px">
           <button type="button" class="botao-primario" id="ok" disabled>Adicionar</button>
           <button type="button" id="cancelar">Cancelar</button>
@@ -654,6 +666,13 @@ export async function render(raiz, ctx, encarteId) {
       if (!escolhido) return ui.toast('Escolha um produto.', 'erro');
       botaoOk.disabled = true;
       try {
+        const estoques = {};
+        for (const c of colunas) {
+          const campo = corpo.querySelector(`#estoque-${c.id}`);
+          estoques[c.id] = campo ? Number(campo.value) || 0 : 0;
+        }
+        const preco = Number(corpo.querySelector('#preco').value) || 0;
+
         await criar('encarte_itens', {
           encarte_id: encarte.id,
           produto_id: escolhido.id,
@@ -661,7 +680,8 @@ export async function render(raiz, ctx, encarteId) {
           ean: escolhido.ean || null,
           descricao: escolhido.descricao || null,
           unidade: escolhido.unidade || null,
-          estoques: {},
+          estoques,
+          preco_venda: preco,
         });
         fechar();
         ui.toast('Produto adicionado ao encarte.');

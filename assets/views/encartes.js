@@ -1,6 +1,6 @@
 // Encartes: lista, cadastro e detalhe da campanha.
-import { listar, criar, atualizar, excluir } from '../api.js?v=20261129b';
-import * as ui from '../ui.js?v=20261129b';
+import { listar, criar, atualizar, excluir } from '../api.js?v=20261129c';
+import * as ui from '../ui.js?v=20261129c';
 
 const hoje = () => new Date().toISOString().slice(0, 10);
 
