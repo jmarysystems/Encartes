@@ -1,7 +1,7 @@
 // Detalhe do encarte: produtos com estoque por loja, filtros, importação e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129e';
-import * as ui from '../ui.js?v=20261129e';
-import { statusDoEncarte } from './encartes.js?v=20261129e';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129f';
+import * as ui from '../ui.js?v=20261129f';
+import { statusDoEncarte } from './encartes.js?v=20261129f';
 
 const separar = (loja) => {
   const nome = loja.nome || '';
@@ -740,8 +740,20 @@ export async function render(raiz, ctx, encarteId) {
               </tr>
             </thead>
           </table>
-          <p class="sub" style="margin-top:10px;color:#4b5563">
-            Usa apenas produtos já cadastrados. SKUs desconhecidos são ignorados.</p>
+          <div style="margin-top:14px;padding:14px 16px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;color:#4b5563;font-size:13px;line-height:1.55">
+            <p style="margin:0 0 8px">A <strong>primeira linha</strong> do arquivo deve conter
+              exatamente estes títulos — a ordem das colunas das lojas pode variar,
+              o sistema identifica pelo nome.</p>
+            <ul style="margin:0;padding-left:18px">
+              <li><strong>SKU</strong> — código do produto (obrigatório)</li>
+              <li><strong>PREÇO DE VENDA</strong> — valor em reais (ex.: 12,90)</li>
+              <li><strong>LOJA 01 … LOJA 04</strong> — estoque de cada estabelecimento</li>
+              <li>Formatos aceitos: <strong>.xlsx</strong>, <strong>.csv</strong> ou
+                <strong>.tsv</strong></li>
+              <li>Usa apenas produtos <strong>já cadastrados</strong>: SKUs desconhecidos
+                são ignorados</li>
+            </ul>
+          </div>
         </div>
 
         <div data-painel="cadastro" hidden>
@@ -771,10 +783,26 @@ export async function render(raiz, ctx, encarteId) {
               </tr>
             </thead>
           </table>
-          <p class="sub" style="margin-top:10px;color:#4b5563">
-            Consulta o SKU: se já existir, apenas associa ao encarte.
-            Se não existir, <strong>cadastra o produto</strong> com EAN, descrição e unidade
-            e depois associa.</p>
+          <div style="margin-top:14px;padding:14px 16px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;color:#4b5563;font-size:13px;line-height:1.55">
+            <p style="margin:0 0 8px">A <strong>primeira linha</strong> do arquivo deve conter
+              exatamente estes títulos — a ordem das colunas das lojas pode variar,
+              o sistema identifica pelo nome.</p>
+            <ul style="margin:0;padding-left:18px">
+              <li><strong>SKU</strong> — código do produto (obrigatório)</li>
+              <li><strong>EAN</strong> — código de barras (se vazio, usa o SKU)</li>
+              <li><strong>DESCRIÇÃO</strong> — nome do produto</li>
+              <li><strong>UN.</strong> — unidade de venda (UN, KG, CX…)</li>
+              <li><strong>PREÇO DE VENDA</strong> — valor em reais (ex.: 12,90)</li>
+              <li><strong>LOJA 01 … LOJA 04</strong> — estoque de cada estabelecimento</li>
+              <li>Formatos aceitos: <strong>.xlsx</strong>, <strong>.csv</strong> ou
+                <strong>.tsv</strong></li>
+            </ul>
+            <p style="margin:10px 0 0">
+              <strong>Como funciona:</strong> o sistema consulta o SKU.
+              Se <strong>já existir</strong>, apenas associa ao encarte.
+              Se <strong>não existir</strong>, cadastra o produto com EAN, descrição e unidade
+              e depois associa.</p>
+          </div>
         </div>
 
         <div style="margin-top:16px">
