@@ -1,7 +1,7 @@
 // Detalhe do encarte: produtos com estoque por loja, filtros, importação e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129a';
-import * as ui from '../ui.js?v=20261129a';
-import { statusDoEncarte } from './encartes.js?v=20261129a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129b';
+import * as ui from '../ui.js?v=20261129b';
+import { statusDoEncarte } from './encartes.js?v=20261129b';
 
 const separar = (loja) => {
   const nome = loja.nome || '';
@@ -20,6 +20,10 @@ const numero = (v) => {
 
 const moedaNumero = (v) => (Number(v) || 0).toLocaleString('pt-BR', {
   minimumFractionDigits: 3, maximumFractionDigits: 3,
+});
+
+const moeda = (v) => (Number(v) || 0).toLocaleString('pt-BR', {
+  style: 'currency', currency: 'BRL',
 });
 
 export async function render(raiz, ctx, encarteId) {
@@ -185,6 +189,7 @@ export async function render(raiz, ctx, encarteId) {
             <th rowspan="2">EAN</th>
             <th rowspan="2">Descrição</th>
             <th rowspan="2">Un.</th>
+            <th rowspan="2" class="num">Preço de venda</th>
             ${colunas.map((c) => `<th class="num ${c.id === ordenar ? 'ordenado' : ''}">${
               ui.esc(c.codigo)}<br><span class="sub">${ui.esc(c.cidade)}</span></th>`).join('')}
             <th rowspan="2" class="num">Total</th>
@@ -200,6 +205,10 @@ export async function render(raiz, ctx, encarteId) {
               <td class="mono">${ui.esc(i.ean || '—')}</td>
               <td>${ui.esc(i.descricao || '')}</td>
               <td>${ui.esc(i.unidade || '')}</td>
+              <td class="num">${podeEditar
+                ? `<button type="button" class="botao-pequeno"
+                     data-preco="${ui.esc(i.id)}">${moeda(i.preco_venda)}</button>`
+                : moeda(i.preco_venda)}</td>
               ${colunas.map((c) => {
                 const v = Number(i.estoques?.[c.id]) || 0;
                 return `<td class="num">${podeEditar
@@ -215,7 +224,7 @@ export async function render(raiz, ctx, encarteId) {
           }).join('')}
         </tbody>
         <tfoot><tr>
-          <th colspan="4" class="num">Total (${lista.length} itens)</th>
+          <th colspan="5" class="num">Total (${lista.length} itens)</th>
           ${totais.map((v) => `<th class="num">${ui.num(v, 3)}</th>`).join('')}
           <th class="num">${ui.num(totalGeral, 3)}</th>
           <th></th>
@@ -226,6 +235,38 @@ export async function render(raiz, ctx, encarteId) {
   }
 
   function ligar() {
+    for (const b of alvo.querySelectorAll('[data-preco]')) {
+      b.addEventListener('click', () => {
+        const item = itens.find((i) => i.id === b.dataset.preco);
+        if (!item) return;
+
+        const { fechar, corpo } = ui.modal({
+          titulo: `Preço de venda — ${item.sku}`,
+          largura: '460px',
+          corpo: `
+            <p class="sub">${ui.esc(item.descricao || '')}</p>
+            <label class="campo"><span>Preço de venda (R$)</span>
+              <input id="preco" type="number" step="0.01" autofocus
+                     value="${Number(item.preco_venda) || 0}"></label>
+            <div class="linha-acoes" style="margin-top:12px">
+              <button type="button" class="botao-primario" id="salvar">Salvar</button>
+              <button type="button" id="cancelar">Cancelar</button>
+            </div>`,
+        });
+
+        corpo.querySelector('#cancelar').addEventListener('click', fechar);
+        corpo.querySelector('#salvar').addEventListener('click', async () => {
+          const valor = Number(corpo.querySelector('#preco').value) || 0;
+          try {
+            await atualizar('encarte_itens', item.id, { preco_venda: valor });
+            item.preco_venda = valor;
+            fechar();
+            desenhar();
+          } catch (erro) { ui.toast(erro.message, 'erro'); }
+        });
+      });
+    }
+
     for (const b of alvo.querySelectorAll('[data-celula]')) {
       b.addEventListener('click', () => {
         const [itemId, lojaId] = b.dataset.celula.split('|');
@@ -337,6 +378,7 @@ export async function render(raiz, ctx, encarteId) {
           <td class="mono">${i.ean || ''}</td>
           <td>${i.descricao || ''}</td>
           <td>${i.unidade || ''}</td>
+          <td class="num">${moeda(i.preco_venda)}</td>
           ${estoques.map((v) => `<td class="num ${
             v === 0 ? 'zero' : v <= 15 ? 'baixo' : ''}">${moedaNumero(v)}</td>`).join('')}
           <td class="num forte">${moedaNumero(total)}</td>
@@ -415,13 +457,14 @@ export async function render(raiz, ctx, encarteId) {
   <table>
     <thead><tr>
       <th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
+      <th class="num">Preço de venda</th>
       ${colunas.map((c) => `<th class="num">${c.codigo}<br><span class="sub">${
         c.cidade}</span></th>`).join('')}
       <th class="num">Total</th><th>Status</th>
     </tr></thead>
     <tbody>${linhas}</tbody>
     <tfoot><tr class="subtotal">
-      <td colspan="4">Subtotal por estabelecimento (${lista.length} SKUs)</td>
+      <td colspan="5">Subtotal por estabelecimento (${lista.length} SKUs)</td>
       ${totaisLoja.map((v) => `<td class="num">${moedaNumero(v)}</td>`).join('')}
       <td class="num">${moedaNumero(volume)}</td><td></td>
     </tr></tfoot>
@@ -460,19 +503,20 @@ export async function render(raiz, ctx, encarteId) {
       const lista = filtrados();
       if (!lista.length) { ui.toast('Nada para exportar.', 'erro'); return; }
 
-      const dados = [['SKU', 'EAN', 'Descrição', 'Un.',
+      const dados = [['SKU', 'EAN', 'Descrição', 'Un.', 'Preço de venda',
         ...colunas.map((c) => `${c.codigo} - ${c.cidade}`), 'Total']];
 
       for (const i of lista) {
         const estoques = colunas.map((c) => Number(i.estoques?.[c.id]) || 0);
         dados.push([i.sku, i.ean || '', i.descricao || '', i.unidade || '',
+          Number(i.preco_venda) || 0,
           ...estoques, estoques.reduce((s, v) => s + v, 0)]);
       }
 
       const XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
       const planilha = XLSX.utils.aoa_to_sheet(dados);
       planilha['!cols'] = [
-        { wch: 12 }, { wch: 16 }, { wch: 48 }, { wch: 6 },
+        { wch: 12 }, { wch: 16 }, { wch: 48 }, { wch: 6 }, { wch: 14 },
         ...colunas.map(() => ({ wch: 18 })), { wch: 14 },
       ];
 
@@ -644,6 +688,10 @@ export async function render(raiz, ctx, encarteId) {
       if (!linhas.length) { ui.toast('Arquivo sem linhas.', 'erro'); return; }
 
       const cabecalho = linhas[0].map((c) => String(c || '').trim());
+
+      const indicePreco = cabecalho.findIndex(
+        (h) => h.toUpperCase().includes('PREÇO') || h.toUpperCase().includes('PRECO'));
+
       const mapaColunas = colunas.map((c) => {
         let indice = cabecalho.findIndex(
           (h) => h.toUpperCase() === (c.nome || '').toUpperCase());
@@ -667,7 +715,8 @@ export async function render(raiz, ctx, encarteId) {
         colunas.forEach((c, i) => {
           if (mapaColunas[i] >= 0) estoques[c.id] = numero(linha[mapaColunas[i]]);
         });
-        registros.push({ sku, estoques });
+        const preco = indicePreco >= 0 ? numero(linha[indicePreco]) : null;
+        registros.push({ sku, estoques, preco });
       }
 
       if (!registros.length) { ui.toast('Nenhum SKU no arquivo.', 'erro'); return; }
@@ -695,7 +744,11 @@ export async function render(raiz, ctx, encarteId) {
 
         const existente = atuais.get(r.sku);
         if (existente) {
-          alterados.push({ ...existente, estoques: { ...existente.estoques, ...r.estoques } });
+          alterados.push({
+            ...existente,
+            estoques: { ...existente.estoques, ...r.estoques },
+            ...(r.preco !== null ? { preco_venda: r.preco } : {}),
+          });
         } else {
           novos.push({
             encarte_id: encarte.id, produto_id: produto.id,
@@ -703,6 +756,7 @@ export async function render(raiz, ctx, encarteId) {
             descricao: produto.descricao || null,
             unidade: produto.unidade || null,
             estoques: r.estoques,
+            preco_venda: r.preco !== null ? r.preco : null,
           });
         }
       }
@@ -713,8 +767,10 @@ export async function render(raiz, ctx, encarteId) {
       }
 
       for (const item of alterados) {
+        const campos = { estoques: item.estoques };
+        if (item.preco_venda !== undefined) campos.preco_venda = item.preco_venda;
         const { error } = await sb.from('encarte_itens')
-          .update({ estoques: item.estoques }).eq('id', item.id);
+          .update(campos).eq('id', item.id);
         if (error) throw new Error(error.message);
       }
 
