@@ -1,7 +1,7 @@
 // Detalhe do encarte: produtos com estoque por loja, filtros, importação e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129d';
-import * as ui from '../ui.js?v=20261129d';
-import { statusDoEncarte } from './encartes.js?v=20261129d';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129e';
+import * as ui from '../ui.js?v=20261129e';
+import { statusDoEncarte } from './encartes.js?v=20261129e';
 
 const separar = (loja) => {
   const nome = loja.nome || '';
@@ -696,8 +696,10 @@ export async function render(raiz, ctx, encarteId) {
 
   // ---------------------------------------------------------------- importar
   const campoArquivo = raiz.querySelector('#arquivo');
+  let modoImportacao = 'padrao';   // padrao | cadastro
+
   raiz.querySelector('#importar')?.addEventListener('click', () => {
-    const cabecalhosLojas = colunas.map((c) => `<th style="padding:10px 12px;
+    const cabecalhosLojas = colunas.map((c) => `<th style="padding:8px 12px;
         text-align:center;font-weight:600;color:#374151;border-bottom:1px solid #e5e7eb">
         ${ui.esc(c.codigo)}<br>
         <span style="font-weight:400;color:#6b7280">${ui.esc(c.cidade)}</span></th>`).join('');
@@ -707,43 +709,72 @@ export async function render(raiz, ctx, encarteId) {
 
     const { fechar, corpo } = ui.modal({
       titulo: 'Importar Lista',
-      largura: '900px',
+      largura: '980px',
       corpo: `
-        <div style="display:flex;justify-content:flex-end;margin-bottom:6px">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:4px">
           <button type="button" id="cancelar-layout">Cancelar</button>
         </div>
 
-        <h2 style="font-size:26px;margin:6px 0 18px;color:#111827">Layout de Importação 01</h2>
+        <div class="linha-acoes" style="margin-bottom:14px">
+          <button type="button" class="botao-pequeno ativa" data-aba="padrao">
+            Layout de Importação 01</button>
+          <button type="button" class="botao-pequeno" data-aba="cadastro">
+            Importar e Cadastrar Lista</button>
+        </div>
 
-        <table style="width:100%;border-collapse:collapse;font-size:13px">
-          <thead>
-            <tr>
-              <th style="padding:10px 12px;text-align:left;font-weight:600;
-                  color:#374151;border-bottom:1px solid #e5e7eb">SKU</th>
-              <th style="padding:10px 12px;text-align:left;font-weight:600;
-                  color:#374151;border-bottom:1px solid #e5e7eb">PREÇO DE VENDA</th>
-              ${cabecalhosLojas}
-            </tr>
-            <tr>
-              <th style="padding:6px 12px"></th>
-              <th style="padding:6px 12px"></th>
-              ${subLojas}
-            </tr>
-          </thead>
-        </table>
+        <div data-painel="padrao">
+          <h2 style="font-size:24px;margin:6px 0 16px;color:#111827">Layout de Importação 01</h2>
+          <table style="width:100%;border-collapse:collapse;font-size:13px">
+            <thead>
+              <tr>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">SKU</th>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">PREÇO DE VENDA</th>
+                ${cabecalhosLojas}
+              </tr>
+              <tr>
+                <th style="padding:6px 12px"></th>
+                <th style="padding:6px 12px"></th>
+                ${subLojas}
+              </tr>
+            </thead>
+          </table>
+          <p class="sub" style="margin-top:10px;color:#4b5563">
+            Usa apenas produtos já cadastrados. SKUs desconhecidos são ignorados.</p>
+        </div>
 
-        <div style="margin-top:18px;padding:14px 16px;background:#f8fafc;
-             border:1px solid #e5e7eb;border-radius:8px">
-          <p class="sub" style="margin:0 0 8px;color:#4b5563">
-            A <strong>primeira linha</strong> do arquivo deve conter exatamente estes títulos —
-            a ordem das colunas das lojas pode variar, o sistema identifica pelo nome.
-          </p>
-          <ul class="sub" style="margin:0;padding-left:18px;color:#4b5563">
-            <li><strong>SKU</strong> — código do produto (obrigatório)</li>
-            <li><strong>PREÇO DE VENDA</strong> — valor em reais (ex.: 12,90)</li>
-            <li><strong>LOJA 01 … LOJA 04</strong> — estoque de cada estabelecimento</li>
-            <li>Formatos aceitos: <strong>.xlsx</strong>, <strong>.csv</strong> ou <strong>.tsv</strong></li>
-          </ul>
+        <div data-painel="cadastro" hidden>
+          <h2 style="font-size:24px;margin:6px 0 16px;color:#111827">Importar e Cadastrar Lista</h2>
+          <table style="width:100%;border-collapse:collapse;font-size:13px">
+            <thead>
+              <tr>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">SKU</th>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">EAN</th>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">DESCRIÇÃO</th>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">UN.</th>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">PREÇO DE VENDA</th>
+                ${cabecalhosLojas}
+              </tr>
+              <tr>
+                <th style="padding:6px 12px"></th>
+                <th style="padding:6px 12px"></th>
+                <th style="padding:6px 12px"></th>
+                <th style="padding:6px 12px"></th>
+                <th style="padding:6px 12px"></th>
+                ${subLojas}
+              </tr>
+            </thead>
+          </table>
+          <p class="sub" style="margin-top:10px;color:#4b5563">
+            Consulta o SKU: se já existir, apenas associa ao encarte.
+            Se não existir, <strong>cadastra o produto</strong> com EAN, descrição e unidade
+            e depois associa.</p>
         </div>
 
         <div style="margin-top:16px">
@@ -753,6 +784,19 @@ export async function render(raiz, ctx, encarteId) {
     });
 
     corpo.querySelector('#cancelar-layout').addEventListener('click', fechar);
+
+    for (const aba of corpo.querySelectorAll('[data-aba]')) {
+      aba.addEventListener('click', () => {
+        modoImportacao = aba.dataset.aba;
+        for (const a of corpo.querySelectorAll('[data-aba]')) {
+          a.classList.toggle('ativa', a === aba);
+        }
+        for (const p of corpo.querySelectorAll('[data-painel]')) {
+          p.hidden = p.dataset.painel !== modoImportacao;
+        }
+      });
+    }
+
     corpo.querySelector('#btn-importar').addEventListener('click', () => {
       fechar();
       campoArquivo.click();
@@ -763,23 +807,25 @@ export async function render(raiz, ctx, encarteId) {
     const arquivo = campoArquivo.files?.[0];
     if (!arquivo) return;
 
+    const modoCadastro = modoImportacao === 'cadastro';
+
     try {
       ui.toast('Lendo arquivo…');
       const linhas = await lerArquivo(arquivo);
       if (!linhas.length) { ui.toast('Arquivo sem linhas.', 'erro'); return; }
 
-      const cabecalho = linhas[0].map((c) => String(c || '').trim());
+      const cabecalho = linhas[0].map((c) => String(c || '').trim().toUpperCase());
+      const indiceDe = (partes) => cabecalho.findIndex(
+        (h) => partes.some((p) => h === p || h.includes(p)));
 
-      const indicePreco = cabecalho.findIndex(
-        (h) => h.toUpperCase().includes('PREÇO') || h.toUpperCase().includes('PRECO'));
+      const indiceEan = indiceDe(['EAN']);
+      const indiceDescricao = indiceDe(['DESCRIÇÃO', 'DESCRICAO']);
+      const indiceUnidade = indiceDe(['UN.', 'UN', 'UNIDADE']);
+      const indicePreco = indiceDe(['PREÇO', 'PRECO']);
 
       const mapaColunas = colunas.map((c) => {
-        let indice = cabecalho.findIndex(
-          (h) => h.toUpperCase() === (c.nome || '').toUpperCase());
-        if (indice < 0) {
-          indice = cabecalho.findIndex(
-            (h) => h.toUpperCase() === c.codigo.toUpperCase());
-        }
+        let indice = cabecalho.findIndex((h) => h === (c.nome || '').toUpperCase());
+        if (indice < 0) indice = cabecalho.findIndex((h) => h === c.codigo.toUpperCase());
         return indice;
       });
 
@@ -792,16 +838,25 @@ export async function render(raiz, ctx, encarteId) {
       for (const linha of linhas.slice(1)) {
         const sku = String(linha[0] || '').trim();
         if (!sku) continue;
+
         const estoques = {};
         colunas.forEach((c, i) => {
           if (mapaColunas[i] >= 0) estoques[c.id] = numero(linha[mapaColunas[i]]);
         });
-        const preco = indicePreco >= 0 ? numero(linha[indicePreco]) : null;
-        registros.push({ sku, estoques, preco });
+
+        registros.push({
+          sku,
+          estoques,
+          preco: indicePreco >= 0 ? numero(linha[indicePreco]) : null,
+          ean: indiceEan >= 0 ? String(linha[indiceEan] || '').trim() : '',
+          descricao: indiceDescricao >= 0 ? String(linha[indiceDescricao] || '').trim() : '',
+          unidade: indiceUnidade >= 0 ? String(linha[indiceUnidade] || '').trim() : '',
+        });
       }
 
       if (!registros.length) { ui.toast('Nenhum SKU no arquivo.', 'erro'); return; }
 
+      // ------------------------------------------------ produtos por SKU
       const skus = [...new Set(registros.map((r) => r.sku))];
       const produtos = [];
       for (let i = 0; i < skus.length; i += 200) {
@@ -813,8 +868,57 @@ export async function render(raiz, ctx, encarteId) {
       }
 
       const porSku = new Map(produtos.map((p) => [p.sku, p]));
-      const semProduto = skus.filter((s) => !porSku.has(s));
+      let faltando = registros.filter((r) => !porSku.has(r.sku));
+      let criados = 0;
 
+      if (modoCadastro && faltando.length) {
+        ui.toast(`Cadastrando ${faltando.length} produto(s)…`);
+
+        const novosProdutos = [];
+        const vistos = new Set();
+        for (const r of faltando) {
+          if (vistos.has(r.sku)) continue;
+          vistos.add(r.sku);
+          novosProdutos.push({
+            sku: r.sku,
+            ean: r.ean || r.sku,
+            descricao: r.descricao || `PRODUTO ${r.sku}`,
+            unidade: r.unidade || 'UN',
+            ativo: true,
+            origem: 'encarte-import',
+          });
+        }
+
+        for (let i = 0; i < novosProdutos.length; i += 100) {
+          const lote = novosProdutos.slice(i, i + 100);
+          const { data, error } = await sb.from('produtos')
+            .insert(lote).select('id, sku, ean, descricao, unidade');
+          if (error && !String(error.message).includes('duplicate')) {
+            throw new Error(error.message);
+          }
+          for (const p of data || []) porSku.set(p.sku, p);
+          criados += (data || []).length;
+        }
+
+        // recarrega os que já existiam (caso o insert tenha falhado por duplicidade)
+        const aindaFaltando = faltando.filter((r) => !porSku.has(r.sku));
+        if (aindaFaltando.length) {
+          const lista = [...new Set(aindaFaltando.map((r) => r.sku))];
+          for (let i = 0; i < lista.length; i += 200) {
+            const { data, error } = await sb.from('produtos')
+              .select('id, sku, ean, descricao, unidade')
+              .in('sku', lista.slice(i, i + 200));
+            if (error) throw new Error(error.message);
+            for (const p of data || []) porSku.set(p.sku, p);
+          }
+        }
+      }
+
+      const semProduto = registros
+        .filter((r) => !porSku.has(r.sku))
+        .map((r) => r.sku);
+
+      // ------------------------------------------------ itens do encarte
       const atuais = new Map(itens.map((i) => [i.sku, i]));
       const novos = [];
       const alterados = [];
@@ -832,10 +936,12 @@ export async function render(raiz, ctx, encarteId) {
           });
         } else {
           novos.push({
-            encarte_id: encarte.id, produto_id: produto.id,
-            sku: produto.sku, ean: produto.ean || null,
-            descricao: produto.descricao || null,
-            unidade: produto.unidade || null,
+            encarte_id: encarte.id,
+            produto_id: produto.id,
+            sku: produto.sku,
+            ean: produto.ean || r.ean || null,
+            descricao: produto.descricao || r.descricao || null,
+            unidade: produto.unidade || r.unidade || null,
             estoques: r.estoques,
             preco_venda: r.preco !== null ? r.preco : null,
           });
@@ -856,6 +962,7 @@ export async function render(raiz, ctx, encarteId) {
       }
 
       ui.toast(`${novos.length} novo(s) + ${alterados.length} atualizado(s)`
+        + (criados ? ` · ${criados} produto(s) cadastrado(s)` : '')
         + (semProduto.length ? ` · ${semProduto.length} SKU(s) sem cadastro` : ''));
 
       await carregarItens();
@@ -864,6 +971,7 @@ export async function render(raiz, ctx, encarteId) {
       ui.toast(erro.message, 'erro');
     } finally {
       campoArquivo.value = '';
+      modoImportacao = 'padrao';
     }
   });
 
