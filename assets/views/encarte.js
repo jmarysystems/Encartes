@@ -1,7 +1,7 @@
 // Detalhe do encarte: produtos com estoque por loja, filtros, importação e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129c';
-import * as ui from '../ui.js?v=20261129c';
-import { statusDoEncarte } from './encartes.js?v=20261129c';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129d';
+import * as ui from '../ui.js?v=20261129d';
+import { statusDoEncarte } from './encartes.js?v=20261129d';
 
 const separar = (loja) => {
   const nome = loja.nome || '';
@@ -696,7 +696,68 @@ export async function render(raiz, ctx, encarteId) {
 
   // ---------------------------------------------------------------- importar
   const campoArquivo = raiz.querySelector('#arquivo');
-  raiz.querySelector('#importar')?.addEventListener('click', () => campoArquivo.click());
+  raiz.querySelector('#importar')?.addEventListener('click', () => {
+    const cabecalhosLojas = colunas.map((c) => `<th style="padding:10px 12px;
+        text-align:center;font-weight:600;color:#374151;border-bottom:1px solid #e5e7eb">
+        ${ui.esc(c.codigo)}<br>
+        <span style="font-weight:400;color:#6b7280">${ui.esc(c.cidade)}</span></th>`).join('');
+
+    const subLojas = colunas.map(() => `<th style="padding:6px 12px;text-align:center;
+        font-weight:400;color:#6b7280;border-bottom:1px solid #e5e7eb">ESTOQUE</th>`).join('');
+
+    const { fechar, corpo } = ui.modal({
+      titulo: 'Importar Lista',
+      largura: '900px',
+      corpo: `
+        <div style="display:flex;justify-content:flex-end;margin-bottom:6px">
+          <button type="button" id="cancelar-layout">Cancelar</button>
+        </div>
+
+        <h2 style="font-size:26px;margin:6px 0 18px;color:#111827">Layout de Importação 01</h2>
+
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead>
+            <tr>
+              <th style="padding:10px 12px;text-align:left;font-weight:600;
+                  color:#374151;border-bottom:1px solid #e5e7eb">SKU</th>
+              <th style="padding:10px 12px;text-align:left;font-weight:600;
+                  color:#374151;border-bottom:1px solid #e5e7eb">PREÇO DE VENDA</th>
+              ${cabecalhosLojas}
+            </tr>
+            <tr>
+              <th style="padding:6px 12px"></th>
+              <th style="padding:6px 12px"></th>
+              ${subLojas}
+            </tr>
+          </thead>
+        </table>
+
+        <div style="margin-top:18px;padding:14px 16px;background:#f8fafc;
+             border:1px solid #e5e7eb;border-radius:8px">
+          <p class="sub" style="margin:0 0 8px;color:#4b5563">
+            A <strong>primeira linha</strong> do arquivo deve conter exatamente estes títulos —
+            a ordem das colunas das lojas pode variar, o sistema identifica pelo nome.
+          </p>
+          <ul class="sub" style="margin:0;padding-left:18px;color:#4b5563">
+            <li><strong>SKU</strong> — código do produto (obrigatório)</li>
+            <li><strong>PREÇO DE VENDA</strong> — valor em reais (ex.: 12,90)</li>
+            <li><strong>LOJA 01 … LOJA 04</strong> — estoque de cada estabelecimento</li>
+            <li>Formatos aceitos: <strong>.xlsx</strong>, <strong>.csv</strong> ou <strong>.tsv</strong></li>
+          </ul>
+        </div>
+
+        <div style="margin-top:16px">
+          <button type="button" class="botao-primario" id="btn-importar">
+            Importar lista</button>
+        </div>`,
+    });
+
+    corpo.querySelector('#cancelar-layout').addEventListener('click', fechar);
+    corpo.querySelector('#btn-importar').addEventListener('click', () => {
+      fechar();
+      campoArquivo.click();
+    });
+  });
 
   campoArquivo.addEventListener('change', async () => {
     const arquivo = campoArquivo.files?.[0];
