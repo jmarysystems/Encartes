@@ -575,6 +575,67 @@ export async function render(raiz, ctx, encarteId) {
   raiz.querySelector('#rupturas')?.addEventListener('click', gerarRupturas);
 
 
+
+// -------------------------------------- publicação no repositório temporário
+const REPO_TEMP = 'jmarysystems/temporario';
+const URL_TEMP = 'https://www.jmarysystems.com.br/temporario';
+
+function base64UTF8(texto) {
+  const bytes = new TextEncoder().encode(texto);
+  let binario = '';
+  const bloco = 8192;
+  for (let i = 0; i < bytes.length; i += bloco) {
+    binario += String.fromCharCode.apply(null, bytes.subarray(i, i + bloco));
+  }
+  return btoa(binario);
+}
+
+function carimboData() {
+  const agora = new Date();
+  const dois = (n) => String(n).padStart(2, '0');
+  return `${agora.getFullYear()}${dois(agora.getMonth() + 1)}${dois(agora.getDate())}`
+    + `-${dois(agora.getHours())}${dois(agora.getMinutes())}${dois(agora.getSeconds())}`;
+}
+
+async function publicarTemporario(html) {
+  const CHAVE = 'jm_github_token';
+  let token = localStorage.getItem(CHAVE);
+
+  if (!token) {
+    token = window.prompt(
+      'Para publicar o relatório em ' + URL_TEMP + ', cole o token do GitHub '
+      + '(fica salvo apenas neste navegador):', '');
+    if (!token) throw new Error('Publicação cancelada.');
+    token = token.trim();
+    localStorage.setItem(CHAVE, token);
+  }
+
+  const nome = `relatorio-${carimboData()}.html`;
+  const resposta = await fetch(
+    `https://api.github.com/repos/${REPO_TEMP}/contents/${nome}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: `Relatório de rupturas ${nome}`,
+        content: base64UTF8(html),
+      }),
+    });
+
+  if (!resposta.ok) {
+    const erro = await resposta.json().catch(() => ({}));
+    if (resposta.status === 401 || resposta.status === 403) {
+      localStorage.removeItem(CHAVE);
+    }
+    throw new Error(erro.message || `GitHub ${resposta.status}`);
+  }
+
+  return `${URL_TEMP}/${nome}`;
+}
+
 // ---------------------------------------- análise de ruptura (itens do encarte)
 async function paginar(montar) {
   const LOTE = 1000;
@@ -806,10 +867,22 @@ async function gerarRupturas() {
 
     const html = template.slice(0, abre) + JSON.stringify(dados) + template.slice(fim + 1);
 
-    const janela = window.open('', '_blank');
-    if (!janela) { ui.toast('Libere pop-ups para ver o relatório.', 'erro'); return; }
-    janela.document.write(html);
-    janela.document.close();
+    botao.textContent = 'Publicando…';
+
+    try {
+      const link = await publicarTemporario(html);
+      ui.toast('Relatório publicado: ' + link);
+      window.open(link, '_blank');
+    } catch (erroPublicacao) {
+      console.warn(erroPublicacao);
+      ui.toast('Não foi possível publicar (' + erroPublicacao.message
+        + '). Abrindo localmente.', 'erro');
+
+      const janela = window.open('', '_blank');
+      if (!janela) { ui.toast('Libere pop-ups para ver o relatório.', 'erro'); return; }
+      janela.document.write(html);
+      janela.document.close();
+    }
   } catch (erro) {
     ui.toast(erro.message, 'erro');
   } finally {
