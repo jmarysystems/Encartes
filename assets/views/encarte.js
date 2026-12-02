@@ -580,6 +580,7 @@ export async function render(raiz, ctx, encarteId) {
 const REPO_TEMP = 'jmarysystems/temporario';
 const URL_TEMP = 'https://www.jmarysystems.com.br/temporario';
 
+
 function base64UTF8(texto) {
   const bytes = new TextEncoder().encode(texto);
   let binario = '';
@@ -597,18 +598,41 @@ function carimboData() {
     + `-${dois(agora.getHours())}${dois(agora.getMinutes())}${dois(agora.getSeconds())}`;
 }
 
-async function publicarTemporario(html) {
-  const CHAVE = 'jm_github_token';
-  let token = localStorage.getItem(CHAVE);
+async function esperarPublicacao(url) {
+  const limite = Date.now() + 180000;   // até 3 minutos
 
-  if (!token) {
-    token = window.prompt(
-      'Para publicar o relatório em ' + URL_TEMP + ', cole o token do GitHub '
-      + '(fica salvo apenas neste navegador):', '');
-    if (!token) throw new Error('Publicação cancelada.');
-    token = token.trim();
-    localStorage.setItem(CHAVE, token);
+  while (Date.now() < limite) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const resposta = await fetch(`${url}?v=${Date.now()}`, { cache: 'no-store' });
+      if (resposta.ok) return true;
+    } catch (erro) {
+      // ainda compilando
+    }
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((ok) => { setTimeout(ok, 5000); });
   }
+
+  return false;
+}
+
+async function obterTokenPublicacao() {
+  try {
+    const { data, error } = await sb.from('config_publicacao')
+      .select('github_token').eq('id', 1).maybeSingle();
+    if (!error && data && data.github_token) return data.github_token;
+  } catch (erro) {
+    // segue para o prompt
+  }
+
+  const digitado = window.prompt(
+    'Cole o token do GitHub para publicar em ' + URL_TEMP + ':');
+  if (!digitado) throw new Error('Publicação cancelada.');
+  return digitado.trim();
+}
+
+async function publicarTemporario(html) {
+  const token = await obterTokenPublicacao();
 
   const nome = `relatorio-${carimboData()}.html`;
   const resposta = await fetch(
@@ -627,9 +651,6 @@ async function publicarTemporario(html) {
 
   if (!resposta.ok) {
     const erro = await resposta.json().catch(() => ({}));
-    if (resposta.status === 401 || resposta.status === 403) {
-      localStorage.removeItem(CHAVE);
-    }
     throw new Error(erro.message || `GitHub ${resposta.status}`);
   }
 
@@ -871,6 +892,8 @@ async function gerarRupturas() {
 
     try {
       const link = await publicarTemporario(html);
+      botao.textContent = 'Aguardando o GitHub…';
+      await esperarPublicacao(link);
       ui.toast('Relatório publicado: ' + link);
       window.open(link, '_blank');
     } catch (erroPublicacao) {
