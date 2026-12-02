@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Transferências entre Lojas e Rupturas – Claeck Supermercado</title>
+<style>
+:root{--navy:#14284b;--blue:#2f5fa7;--bg:#f2f4f8;--line:#dbe1ec;--red:#c0392b;--amb:#d68910;--yel:#b7950b;--grn:#1e8449;--txt:#1d2433;--mut:#5b6579}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--txt);font-size:13.5px}
+header{background:linear-gradient(90deg,var(--navy),var(--blue));color:#fff;padding:18px 28px}header h1{margin:0;font-size:21px;letter-spacing:.2px}header p{margin:5px 0 0;font-size:12px;opacity:.88}
+nav{display:flex;flex-wrap:wrap;gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:8px 28px;position:sticky;top:0;z-index:5}
+nav button{border:1px solid var(--line);background:#fff;padding:8px 14px;border-radius:6px;cursor:pointer;font:inherit;color:var(--txt)}nav button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+main{padding:20px 28px;max-width:1650px;margin:auto}.tab{display:none}.tab.on{display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+.card{background:#fff;border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:8px;padding:13px 15px}.card small{color:var(--mut)}.card b{display:block;font-size:25px;margin-top:3px}
+.card.r{border-top-color:var(--red)}.card.g{border-top-color:var(--grn)}.card.a{border-top-color:var(--amb)}
+h2{font-size:16px;margin:24px 0 8px;color:var(--navy)}.box{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:14px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}.tools input,.tools select{padding:7px 9px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+.tools button{padding:7px 12px;border:1px solid var(--navy);border-radius:6px;background:#fff;color:var(--navy);cursor:pointer;font:inherit;margin-left:auto}
+.tw{overflow:auto;max-height:640px;background:#fff;border:1px solid var(--line);border-radius:8px}table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{background:#e9eef7;text-align:left;padding:8px;cursor:pointer;white-space:nowrap;position:sticky;top:0;z-index:2;color:var(--navy)}
+td{padding:6px 8px;border-top:1px solid #e8ecf3}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}tr:hover td{background:#f7faff}
+.b{display:inline-block;padding:2px 8px;border-radius:10px;color:#fff;font-size:11px;white-space:nowrap}.Ruptura,.Sem{background:var(--red)}.Crítico,.Parcial{background:var(--amb)}.Atenção{background:var(--yel)}.Resolvida{background:var(--grn)}
+.more{margin:8px 0}.more button{padding:7px 14px;border-radius:6px;border:1px solid var(--navy);background:#fff;color:var(--navy);cursor:pointer}.cnt{color:var(--mut);font-size:12px;margin:4px 0}
+.bar{display:flex;height:20px;border-radius:4px;overflow:hidden;background:#eef1f6}.bar i{display:block;height:100%}.lg span{margin-right:14px;font-size:12px}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.row{display:grid;grid-template-columns:70px 1fr 80px;gap:10px;align-items:center;margin:7px 0}ul{margin:6px 0;padding-left:20px;line-height:1.55}
+.cv{padding:1px 6px;border-radius:4px}.c0{background:#f8d7d3}.c1{background:#fbe7c6}.c2{background:#fff3c4}.c3{background:#d8f0e0}.na{color:#9aa3b5}
+footer{padding:16px 28px;color:var(--mut);font-size:11.5px;text-align:center}
+@media print{nav,.tools,.more{display:none}.tab{display:block!important}.tw{max-height:none}}
+</style></head><body>
+<header><h1>Transferências entre Lojas e Rupturas – Claeck Supermercado</h1>
+<p>Relatório 219 (estoque atual e vendas por mês) · vendas de 01/01 a 30/11/2026 · estoque em 01/12/2026 · Lojas 1 a 4</p></header>
+<nav id="nav"></nav><main id="main"></main>
+<footer>Sugestões geradas a partir do relatório 219 do ERP. Confira o saldo físico antes de efetivar cada transferência.</footer>
+<script>
+const D={};
+;
+const ST={Ruptura:0,'Crítico':1,'Atenção':2},L=[1,2,3,4];
+const f=(v,d=1)=>v==null?'–':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:d});
+const badge=t=>`<span class="b ${t.split(' ')[0]}">${t}</span>`;
+const MV=D.mv.map(r=>({c:r[0],d:r[1],o:r[2],t:r[3],q:r[4],st:r[5],te:r[6],tr:r[7],td:r[8],oe:r[9],orf:r[10],od:r[11],ta:r[7]>0?(r[6]>0?r[6]:0)+r[4]:0}));
+MV.forEach(x=>x.ta=x.tr>0?(Math.max(x.te,0)+x.q)/x.tr:null);
+const RP=D.rp.map(r=>({s:r[0],c:r[1],d:r[2],est:r[3],m9:r[4],m10:r[5],m11:r[6],d3:r[7],d6:r[8],ref:r[9],dias:r[10],st:r[11],need:r[12],got:r[13],src:r[14],saldo:r[15],res:r[16]}));
+const RD=D.rd.map(r=>({c:r[0],d:r[1],l:r[2]}));
+function csvText(h){return String(h).replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim()}
+function table(host,cols,rows,o={}){
+  let sortK=o.sort,asc=o.asc??false,shown=200,q='',flt={},cur=[];
+  host.innerHTML=`<div class="tools"><input placeholder="Buscar código ou produto…" size="30">${(o.filters||[]).map(x=>`<select data-k="${x.k}"><option value="">${x.label}: todos</option>${x.opts.map(v=>`<option>${v}</option>`).join('')}</select>`).join('')}<button>Exportar CSV (filtrado)</button></div><div class="cnt"></div><div class="tw"><table><thead></thead><tbody></tbody></table></div><div class="more"></div>`;
+  const inp=host.querySelector('input'),cnt=host.querySelector('.cnt'),th=host.querySelector('thead'),tb=host.querySelector('tbody'),mo=host.querySelector('.more');
+  inp.oninput=()=>{q=inp.value.toLowerCase();shown=200;draw()};
+  host.querySelectorAll('select').forEach(s=>s.onchange=()=>{flt[s.dataset.k]=s.value;shown=200;draw()});
+  host.querySelector('.tools button').onclick=()=>{
+    const head=cols.map(c=>c.l).join(';');
+    const body=cur.map(x=>cols.map(c=>csvText(c.r?c.r(x):x[c.k]).replace(/;/g,',')).join(';')).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+head+'\n'+body],{type:'text/csv;charset=utf-8'}));a.download=(o.name||'relatorio')+'.csv';a.click()};
+  function draw(){
+    let r=rows.filter(x=>(!q||String(x.c).includes(q)||x.d.toLowerCase().includes(q))&&Object.entries(flt).every(([k,v])=>!v||String(x[k])==v));
+    if(sortK){const c=cols.find(c=>c.k==sortK);r=[...r].sort((a,b)=>{let x=c.sv?c.sv(a):a[sortK],y=c.sv?c.sv(b):b[sortK];if(x==null)x=-1e9;if(y==null)y=-1e9;return(x>y?1:x<y?-1:0)*(asc?1:-1)})}
+    cur=r;cnt.textContent=`${f(r.length,0)} linhas${r.length>shown?` (mostrando ${shown})`:''}`;
+    th.innerHTML='<tr>'+cols.map(c=>`<th class="${c.n?'n':''}" data-k="${c.k}">${c.l}${sortK==c.k?(asc?' ▲':' ▼'):''}</th>`).join('')+'</tr>';
+    th.querySelectorAll('th').forEach(h=>h.onclick=()=>{const k=h.dataset.k;if(sortK==k)asc=!asc;else{sortK=k;asc=false}draw()});
+    tb.innerHTML=r.slice(0,shown).map(x=>'<tr>'+cols.map(c=>`<td class="${c.n?'n':''}">${c.r?c.r(x):x[c.k]}</td>`).join('')+'</tr>').join('');
+    mo.innerHTML=r.length>shown?'<button>Mostrar mais 200</button>':'';
+    if(r.length>shown)mo.firstChild.onclick=()=>{shown+=200;draw()};
+  }
+  draw();
+}
+const cod={k:'c',l:'Cód.',n:1},prod={k:'d',l:'Produto'};
+const stc=(k='st')=>({k,l:'Situação',r:x=>badge(x[k]),sv:x=>-ST[x[k]]});
+const lj=(k,l)=>({k,l,r:x=>'Loja '+x[k]});
+const cob=v=>v==null?'–':f(v);
+const tabs=[['resumo','Resumo'],...L.map(s=>['l'+s,'Loja '+s]),['rup','Por ruptura'],['rede','Rede por produto'],['buy','Comprar (sem origem)'],['prem','Premissas']];
+const nav=document.getElementById('nav'),main=document.getElementById('main');
+tabs.forEach(([id,l])=>{nav.insertAdjacentHTML('beforeend',`<button data-id="${id}">${l}</button>`);main.insertAdjacentHTML('beforeend',`<section class="tab" id="t-${id}"></section>`)});
+const built={};
+function show(id){nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.id==id));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id=='t-'+id));if(!built[id]){built[id]=1;build[id]()}window.scrollTo(0,0)}
+nav.onclick=e=>{if(e.target.dataset.id)show(e.target.dataset.id)};
+const stOpts=['Ruptura','Crítico','Atenção'];
+const rupCols=[lj('s','Loja'),cod,prod,{k:'est',l:'Estoque',n:1,r:x=>f(x.est)},{k:'m9',l:'Vendas set',n:1,r:x=>f(x.m9)},{k:'m10',l:'Vendas out',n:1,r:x=>f(x.m10)},{k:'m11',l:'Vendas nov',n:1,r:x=>f(x.m11)},{k:'d3',l:'Méd. diária 3m',n:1,r:x=>f(x.d3,2)},{k:'d6',l:'Méd. diária 6m',n:1,r:x=>f(x.d6,2)},{k:'ref',l:'Méd. diária ref.',n:1,r:x=>f(x.ref,2)},{k:'dias',l:'Cobertura (dias)',n:1,r:x=>x.est<=0?'0':f(x.dias)},stc(),{k:'need',l:'Necessário 30d',n:1,r:x=>f(x.need)},{k:'src',l:'Cobrir com'},{k:'saldo',l:'Falta comprar',n:1,r:x=>f(x.saldo)},{k:'res',l:'Resultado',r:x=>badge(x.res),sv:x=>x.res}];
+const build={
+resumo(){
+  const t=document.getElementById('t-resumo'),cnt=(s,st)=>RP.filter(r=>r.s==s&&r.st==st).length,tot=s=>RP.filter(r=>r.s==s).length,mx=Math.max(...L.map(tot));
+  const sol=RP.filter(r=>r.res!='Sem origem').length;
+  const top=RP.filter(r=>r.st=='Ruptura').sort((a,b)=>b.ref-a.ref).slice(0,15);
+  t.innerHTML=`<div class="cards"><div class="card"><small>Transferências sugeridas</small><b>${f(MV.length,0)}</b></div>
+  <div class="card r"><small>Itens em risco (ruptura, crítico, atenção)</small><b>${f(RP.length,0)}</b></div>
+  <div class="card g"><small>Cobertos total ou parcialmente por transferência</small><b>${f(sol,0)}</b></div>
+  <div class="card a"><small>Sem origem na rede (comprar)</small><b>${f(RP.length-sol,0)}</b></div></div>
+  <h2>Itens em risco por loja</h2><div class="box"><div class="lg"><span><i style="background:var(--red)"></i>Ruptura</span><span><i style="background:var(--amb)"></i>Crítico (&lt;7 dias)</span><span><i style="background:var(--yel)"></i>Atenção (7–15 dias)</span></div>
+  ${L.map(s=>`<div class="row"><b>Loja ${s}</b><div class="bar" style="width:${tot(s)/mx*100}%"><i style="width:${cnt(s,'Ruptura')/tot(s)*100}%;background:var(--red)"></i><i style="width:${cnt(s,'Crítico')/tot(s)*100}%;background:var(--amb)"></i><i style="width:${cnt(s,'Atenção')/tot(s)*100}%;background:var(--yel)"></i></div><span>${f(tot(s),0)}</span></div>`).join('')}</div>
+  <h2>Situação por loja</h2><div class="tw"><table><tr><th>Loja</th><th class="n">Itens com giro</th><th class="n">Ruptura</th><th class="n">Crítico</th><th class="n">Atenção</th><th class="n">Com origem na rede</th><th class="n">Sem origem</th><th class="n">Itens a enviar</th><th class="n">Itens a receber</th></tr>
+  ${L.map(s=>{const c=RP.filter(r=>r.s==s&&r.res!='Sem origem').length;return `<tr><td><b>Loja ${s}</b></td><td class="n">${f(D.act[s],0)}</td><td class="n">${cnt(s,'Ruptura')}</td><td class="n">${cnt(s,'Crítico')}</td><td class="n">${cnt(s,'Atenção')}</td><td class="n">${c}</td><td class="n">${tot(s)-c}</td><td class="n">${MV.filter(x=>x.o==s).length}</td><td class="n">${MV.filter(x=>x.t==s).length}</td></tr>`}).join('')}</table></div>
+  <h2>Fluxo de transferências (nº de itens, origem nas linhas e destino nas colunas)</h2><div class="tw"><table><tr><th>Origem / Destino</th>${L.map(d=>`<th class="n">Loja ${d}</th>`).join('')}<th class="n">Total enviado</th></tr>
+  ${L.map(o=>`<tr><td><b>Loja ${o}</b></td>${L.map(d=>`<td class="n">${o==d?'–':MV.filter(x=>x.o==o&&x.t==d).length}</td>`).join('')}<td class="n"><b>${MV.filter(x=>x.o==o).length}</b></td></tr>`).join('')}</table></div>
+  <h2>15 rupturas de maior giro</h2><div class="tw"><table><tr><th>Loja</th><th>Cód.</th><th>Produto</th><th class="n">Méd. diária</th><th class="n">Necessário 30d</th><th>Cobrir com</th><th class="n">Falta comprar</th></tr>
+  ${top.map(x=>`<tr><td>Loja ${x.s}</td><td>${x.c}</td><td>${x.d}</td><td class="n">${f(x.ref,2)}</td><td class="n">${f(x.need)}</td><td>${x.src||'–'}</td><td class="n">${f(x.saldo)}</td></tr>`).join('')}</table></div>`;
+},
+rup(){table(document.getElementById('t-rup'),rupCols,RP,{sort:'ref',name:'rupturas',filters:[{k:'s',label:'Loja',opts:L},{k:'st',label:'Situação',opts:stOpts},{k:'res',label:'Resultado',opts:['Resolvida','Parcial','Sem origem']}]})},
+buy(){const t=document.getElementById('t-buy');t.innerHTML='<div class="box">Itens em ruptura, crítico ou atenção que nenhuma outra loja cobre por inteiro. <b>Falta comprar</b> = necessidade para 30 dias menos o que vem por transferência.</div><div id="bx"></div>';
+  table(t.querySelector('#bx'),[lj('s','Loja'),cod,prod,{k:'est',l:'Estoque',n:1,r:x=>f(x.est)},{k:'ref',l:'Méd. diária',n:1,r:x=>f(x.ref,2)},{k:'dias',l:'Cobertura (dias)',n:1,r:x=>x.est<=0?'0':f(x.dias)},stc(),{k:'got',l:'Vem por transf.',n:1,r:x=>f(x.got)},{k:'saldo',l:'Falta comprar',n:1,r:x=>f(x.saldo)}],RP.filter(r=>r.saldo>0.05),{sort:'ref',name:'comprar',filters:[{k:'s',label:'Loja',opts:L},{k:'st',label:'Situação',opts:stOpts}]})},
+rede(){const t=document.getElementById('t-rede');t.innerHTML='<div class="box">Cada produto em risco em alguma loja, com <b>estoque · venda média diária · cobertura em dias</b> nas quatro lojas. Células vazias: a loja não tem o item no relatório. Ordene pela cobertura de uma loja para achar quem tem sobra.</div><div id="rx"></div>';
+  const cell=v=>{if(!v)return '<span class="na">–</span>';const c=v[2],k=v[1]<=0?'':(v[0]<=0?'c0':c<7?'c1':c<15?'c2':'c3');return `<span class="cv ${k}">${f(v[0])} · ${f(v[1],2)}/dia · ${v[1]>0?f(c)+' d':'s/ giro'}</span>`};
+  const cols=[cod,prod,...L.map((s,i)=>({k:'l'+i,l:'Loja '+s+' (est · dia · cob.)',r:x=>cell(x.l[i]),sv:x=>x.l[i]?(x.l[i][1]>0?(x.l[i][0]<=0?0:x.l[i][2]):1e6):-1}))];
+  table(t.querySelector('#rx'),cols,RD,{sort:'c',asc:true,name:'rede_por_produto'})},
+prem(){document.getElementById('t-prem').innerHTML=`<div class="box"><h2 style="margin-top:0">Premissas e critérios</h2><ul>
+  <li><b>Fonte:</b> Relatório 219 (Resumo de Produtos Vendidos no Mês) das empresas 1 a 4, com vendas de 01/01 a 30/11/2026 e estoque atual da <b>área de venda</b> (avarias ficam fora).</li>
+  <li><b>Venda média diária:</b> total vendido no período ÷ dias do período. Média 3m = set–nov ÷ 91 dias; média 6m = jun–nov ÷ 183 dias. A <b>média diária de referência</b> é a maior das duas, para não subestimar itens em alta.</li>
+  <li><b>Item com giro:</b> vendeu em outubro ou novembro e a venda de referência passa de 2 unidades por mês na loja.</li>
+  <li><b>Cobertura (dias)</b> = estoque ÷ média diária de referência. <b>Ruptura:</b> estoque zero ou negativo. <b>Crítico:</b> menos de 7 dias. <b>Atenção:</b> 7 a 15 dias.</li>
+  <li><b>Necessário:</b> o que falta para 30 dias de venda (média diária × 30 menos o estoque positivo).</li>
+  <li><b>Loja que envia:</b> só envia o que passa de 60 dias da venda dela. Se a loja não vende o item há 2 meses, todo o estoque dela fica disponível.</li>
+  <li><b>Ordem de atendimento:</b> ruptura, crítico e atenção, e dentro de cada um o maior giro primeiro. Cada item sai da loja com maior sobra. Transferências abaixo de 2 unidades (0,5 nos itens fracionados) foram ignoradas.</li>
+  <li><b>Estoque negativo</b> conta como zero e indica falha de lançamento; confira o item antes de transferir ou comprar.</li>
+  <li>O relatório não traz preço nem custo, então a prioridade é por volume de venda, não por valor. O item "TX OUTROS" foi excluído.</li></ul></div>`}};
+L.forEach(s=>build['l'+s]=()=>{
+  const t=document.getElementById('t-l'+s),mine=RP.filter(r=>r.s==s),rec=MV.filter(x=>x.t==s),env=MV.filter(x=>x.o==s);
+  t.innerHTML=`<div class="cards"><div class="card r"><small>Itens em risco na Loja ${s}</small><b>${f(mine.length,0)}</b></div><div class="card g"><small>Itens a receber</small><b>${f(rec.length,0)}</b></div><div class="card"><small>Itens a enviar</small><b>${f(env.length,0)}</b></div><div class="card a"><small>Sem origem (comprar)</small><b>${f(mine.filter(r=>r.res=='Sem origem').length,0)}</b></div></div>
+  <h2>Loja ${s} deve RECEBER</h2><div id="r${s}"></div><h2>Loja ${s} deve ENVIAR</h2><div id="e${s}"></div>`;
+  table(t.querySelector('#r'+s),[cod,prod,lj('o','Origem'),{k:'q',l:'Qtd. a receber',n:1,r:x=>'<b>'+f(x.q)+'</b>'},stc(),{k:'te',l:'Estoque atual',n:1,r:x=>f(x.te)},{k:'tr',l:'Méd. diária',n:1,r:x=>f(x.tr,2)},{k:'td',l:'Cobertura hoje (dias)',n:1,r:x=>x.te<=0?'0':f(x.td)},{k:'ta',l:'Cobertura após receber (dias)',n:1,r:x=>cob(x.ta)}],rec,{sort:'tr',name:'loja'+s+'_receber',filters:[{k:'o',label:'Origem',opts:L.filter(l=>l!=s)},{k:'st',label:'Situação',opts:stOpts}]});
+  table(t.querySelector('#e'+s),[cod,prod,lj('t','Destino'),{k:'q',l:'Qtd. a enviar',n:1,r:x=>'<b>'+f(x.q)+'</b>'},{k:'oe',l:'Estoque atual',n:1,r:x=>f(x.oe)},{k:'orf',l:'Méd. diária',n:1,r:x=>f(x.orf,2)},{k:'od',l:'Cobertura após envio (dias)',n:1,r:x=>x.od==null?'sem giro':f(x.od)},{k:'st',l:'Situação no destino',r:x=>badge(x.st),sv:x=>-ST[x.st]}],env,{sort:'q',name:'loja'+s+'_enviar',filters:[{k:'t',label:'Destino',opts:L.filter(l=>l!=s)}]});
+});
+show('resumo');
+</script></body></html>

@@ -106,6 +106,8 @@ export async function render(raiz, ctx, encarteId) {
           <span class="sub" id="resumo"></span>
           <button type="button" class="botao-pequeno" id="imprimir">Imprimir relatório</button>
           <button type="button" class="botao-pequeno" id="exportar">Exportar Excel</button>
+          <button type="button" class="botao-pequeno" id="rupturas">
+            Análise de Ruptura e Transferência(Ativos)</button>
         </div>
       </div>
       <div id="tabela"></div>
@@ -570,6 +572,251 @@ export async function render(raiz, ctx, encarteId) {
 
   botaoImprimir.addEventListener('click', imprimir);
   botaoExportar.addEventListener('click', exportar);
+  raiz.querySelector('#rupturas')?.addEventListener('click', gerarRupturas);
+
+
+// ---------------------------------------- análise de ruptura (itens do encarte)
+async function paginar(montar) {
+  const LOTE = 1000;
+  const saida = [];
+  let inicio = 0;
+
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop
+    const { data, error } = await montar().range(inicio, inicio + LOTE - 1);
+    if (error) throw new Error(error.message);
+    if (!data || !data.length) break;
+    saida.push(...data);
+    if (data.length < LOTE) break;
+    inicio += LOTE;
+    if (inicio > 60000) break;
+  }
+
+  return saida;
+}
+
+const refDe = (m) => {
+  const d3 = ((m.mes_09 || 0) + (m.mes_10 || 0) + (m.mes_11 || 0)) / 91;
+  const d6 = ((m.mes_06 || 0) + (m.mes_07 || 0) + (m.mes_08 || 0)
+    + (m.mes_09 || 0) + (m.mes_10 || 0) + (m.mes_11 || 0)) / 183;
+  return Math.max(d3, d6);
+};
+
+async function gerarRupturas() {
+  const botao = raiz.querySelector('#rupturas');
+  const rotulo = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = 'Gerando relatório…';
+
+  try {
+    const anoRef = new Date().getFullYear();
+    const skus = Array.from(new Set(itens.map((i) => i.sku).filter(Boolean)));
+    if (!skus.length) { ui.toast('O encarte está vazio.', 'erro'); return; }
+
+    const STATUS = { Ruptura: 0, 'Crítico': 1, 'Atenção': 2 };
+
+    // itens em risco entre os SKUs do encarte
+    const risco = [];
+    for (let i = 0; i < skus.length; i += 100) {
+      const lote = skus.slice(i, i + 100);
+      // eslint-disable-next-line no-await-in-loop
+      const { data, error } = await sb.from('vw_ruptura_loja')
+        .select('loja_id, sku, descricao, unidade, estoque, m9, m10, m11, d3, d6, ref, dias, situacao, need')
+        .eq('ano', anoRef)
+        .eq('ativo', true)
+        .not('situacao', 'is', null)
+        .in('sku', lote);
+
+      if (error) throw new Error(error.message);
+      risco.push(...(data || []));
+    }
+
+    if (!risco.length) {
+      ui.toast('Nenhum item do encarte em rupture/crítico/atenção.', 'erro');
+      return;
+    }
+
+    const { data: giro } = await sb.from('vw_giro_loja')
+      .select('loja_id, itens').eq('ano', anoRef);
+
+    // estoque e médias de todas as lojas para esses SKUs
+    const porSku = new Map();
+    for (let i = 0; i < skus.length; i += 100) {
+      const lote = skus.slice(i, i + 100);
+      // eslint-disable-next-line no-await-in-loop
+      const { data, error } = await sb.from('produto_estoque_vendas_mensais')
+        .select('sku, loja_id, estoque, mes_06, mes_07, mes_08, mes_09, mes_10, mes_11')
+        .eq('ano', anoRef)
+        .in('sku', lote);
+
+      if (error) throw new Error(error.message);
+
+      for (const l of data || []) {
+        if (!porSku.has(l.sku)) porSku.set(l.sku, {});
+        porSku.get(l.sku)[l.loja_id] = {
+          est: Number(l.estoque) || 0,
+          ref: refDe(l),
+          m10: Number(l.mes_10) || 0,
+          m11: Number(l.mes_11) || 0,
+        };
+      }
+    }
+
+    const lojas = colunas.map((c) => ({ id: c.id, nome: c.codigo }));
+    const numeroLoja = (id) => Number((colunas.find((c) => c.id === id)?.codigo || '')
+      .match(/(\d+)/)?.[1] || 0);
+
+    const ordenadas = [...risco].sort((a, b) => (
+      (STATUS[a.situacao] ?? 3) - (STATUS[b.situacao] ?? 3)
+      || Number(b.ref) - Number(a.ref)
+    ));
+
+    const recebido = new Map();
+    const origemDe = new Map();
+    const estoqueAtual = new Map();
+    const mv = [];
+
+    for (const r of risco) {
+      if (!estoqueAtual.has(r.sku)) {
+        const mapa = {};
+        for (const [lojaId, dados] of Object.entries(porSku.get(r.sku) || {})) {
+          mapa[lojaId] = dados.est;
+        }
+        estoqueAtual.set(r.sku, mapa);
+      }
+    }
+
+    for (const r of ordenadas) {
+      const chave = `${r.loja_id}|${r.sku}`;
+      const precisa = Number(r.need) || 0;
+      if (precisa <= 0) continue;
+
+      const estoques = estoqueAtual.get(r.sku) || {};
+      let melhor = null;
+      let melhorSobra = 0;
+
+      for (const loja of lojas) {
+        if (loja.id === r.loja_id) continue;
+        const info = (porSku.get(r.sku) || {})[loja.id];
+        if (!info) continue;
+
+        const atual = estoques[loja.id] !== undefined ? estoques[loja.id] : info.est;
+        if (atual <= 0) continue;
+
+        const semGiro = info.m10 === 0 && info.m11 === 0;
+        const sobra = semGiro ? atual : Math.max(atual - info.ref * 60, 0);
+
+        if (sobra > melhorSobra) {
+          melhorSobra = sobra;
+          melhor = { loja, info, atual };
+        }
+      }
+
+      if (!melhor || melhorSobra <= 0) continue;
+
+      const fracionado = /KG|LT|L\b|FRAC/i.test(r.unidade || '');
+      const minimo = fracionado ? 0.5 : 2;
+      const qtd = Math.min(melhorSobra, precisa);
+      if (qtd < minimo) continue;
+
+      recebido.set(chave, (recebido.get(chave) || 0) + qtd);
+      origemDe.set(chave, numeroLoja(melhor.loja.id));
+      estoques[melhor.loja.id] = melhor.atual - qtd;
+
+      const estDestino = Number(r.estoque) || 0;
+      const refDestino = Number(r.ref) || 0;
+      const refOrigem = melhor.info.ref;
+
+      mv.push([
+        r.sku, r.descricao, numeroLoja(melhor.loja.id), numeroLoja(r.loja_id),
+        Number(qtd.toFixed(3)), r.situacao,
+        estDestino, Number(refDestino.toFixed(4)),
+        estDestino <= 0 ? 0 : Number((estDestino / refDestino).toFixed(2)),
+        Number(melhor.atual.toFixed(3)), Number(refOrigem.toFixed(4)),
+        refOrigem > 0 ? Number(((melhor.atual - qtd) / refOrigem).toFixed(2)) : null,
+      ]);
+    }
+
+    const rp = risco.map((r) => {
+      const chave = `${r.loja_id}|${r.sku}`;
+      const got = recebido.get(chave) || 0;
+      const need = Number(r.need) || 0;
+
+      return [
+        numeroLoja(r.loja_id), r.sku, r.descricao, Number(Number(r.estoque).toFixed(3)),
+        Number(r.m9) || 0, Number(r.m10) || 0, Number(r.m11) || 0,
+        Number(Number(r.d3).toFixed(4)), Number(Number(r.d6).toFixed(4)),
+        Number(Number(r.ref).toFixed(4)),
+        Number(r.estoque) <= 0 ? 0 : Number(r.dias),
+        r.situacao, need, Number(got.toFixed(3)),
+        origemDe.get(chave) ? `Loja ${origemDe.get(chave)}` : '—',
+        Number(Math.max(need - got, 0).toFixed(3)),
+        got > 0 ? 'Transferido' : 'Sem origem',
+      ];
+    });
+
+    const rdMap = new Map();
+    for (const r of risco) {
+      if (!rdMap.has(r.sku)) rdMap.set(r.sku, { d: r.descricao, l: [null, null, null, null] });
+      const item = rdMap.get(r.sku);
+      const n = numeroLoja(r.loja_id);
+      if (n >= 1 && n <= 4) {
+        const est = Number(r.estoque) || 0;
+        const ref = Number(r.ref) || 0;
+        item.l[n - 1] = [est, Number(ref.toFixed(4)),
+          est <= 0 ? 0 : Number((est / ref).toFixed(2))];
+      }
+    }
+
+    const rd = Array.from(rdMap.entries()).map(([sku, v]) => [sku, v.d, v.l]);
+
+    const act = {};
+    for (const g of giro || []) act[numeroLoja(g.loja_id)] = Number(g.itens) || 0;
+
+    const dados = { mv, rp, rd, act };
+
+    const resposta = await fetch(`assets/relatorio-rupturas.html?v=${Date.now()}`);
+    if (!resposta.ok) throw new Error('Modelo do relatório não encontrado.');
+    const template = await resposta.text();
+
+    const inicio = template.indexOf('const D=');
+    const abre = template.indexOf('{', inicio);
+    let nivel = 0;
+    let emTexto = false;
+    let escape = false;
+    let fim = -1;
+
+    for (let i = abre; i < template.length; i += 1) {
+      const ch = template[i];
+      if (emTexto) {
+        if (escape) escape = false;
+        else if (ch === '\\') escape = true;
+        else if (ch === '"') emTexto = false;
+        continue;
+      }
+      if (ch === '"') emTexto = true;
+      else if (ch === '{') nivel += 1;
+      else if (ch === '}') {
+        nivel -= 1;
+        if (nivel === 0) { fim = i; break; }
+      }
+    }
+
+    if (abre < 0 || fim < 0) throw new Error('Modelo do relatório inválido.');
+
+    const html = template.slice(0, abre) + JSON.stringify(dados) + template.slice(fim + 1);
+
+    const janela = window.open('', '_blank');
+    if (!janela) { ui.toast('Libere pop-ups para ver o relatório.', 'erro'); return; }
+    janela.document.write(html);
+    janela.document.close();
+  } catch (erro) {
+    ui.toast(erro.message, 'erro');
+  } finally {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  }
+}
 
   // ---------------------------------------------------------------- adicionar
   raiz.querySelector('#adicionar')?.addEventListener('click', () => {
