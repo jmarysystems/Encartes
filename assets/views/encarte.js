@@ -703,7 +703,7 @@ async function gerarRupturas() {
       const lote = skus.slice(i, i + 100);
       // eslint-disable-next-line no-await-in-loop
       const { data, error } = await sb.from('vw_ruptura_loja')
-        .select('loja_id, sku, descricao, unidade, estoque, m9, m10, m11, d3, d6, ref, dias, situacao, need')
+        .select('loja_id, sku, descricao, unidade, marca, estoque, m9, m10, m11, d3, d6, ref, dias, situacao, need')
         .eq('ano', anoRef)
         .eq('ativo', true)
         .not('situacao', 'is', null)
@@ -816,6 +816,7 @@ async function gerarRupturas() {
         estDestino <= 0 ? 0 : Number((estDestino / refDestino).toFixed(2)),
         Number(melhor.atual.toFixed(3)), Number(refOrigem.toFixed(4)),
         refOrigem > 0 ? Number(((melhor.atual - qtd) / refOrigem).toFixed(2)) : null,
+        r.marca || '',
       ]);
     }
 
@@ -834,12 +835,13 @@ async function gerarRupturas() {
         origemDe.get(chave) ? `Loja ${origemDe.get(chave)}` : '—',
         Number(Math.max(need - got, 0).toFixed(3)),
         got > 0 ? 'Transferido' : 'Sem origem',
+        r.marca || '',
       ];
     });
 
     const rdMap = new Map();
     for (const r of risco) {
-      if (!rdMap.has(r.sku)) rdMap.set(r.sku, { d: r.descricao, l: [null, null, null, null] });
+      if (!rdMap.has(r.sku)) rdMap.set(r.sku, { d: r.descricao, m: r.marca || '', l: [null, null, null, null] });
       const item = rdMap.get(r.sku);
       const n = numeroLoja(r.loja_id);
       if (n >= 1 && n <= 4) {
@@ -850,7 +852,7 @@ async function gerarRupturas() {
       }
     }
 
-    const rd = Array.from(rdMap.entries()).map(([sku, v]) => [sku, v.d, v.l]);
+    const rd = Array.from(rdMap.entries()).map(([sku, v]) => [sku, v.d, v.l, v.m]);
 
     const act = {};
     for (const g of giro || []) act[numeroLoja(g.loja_id)] = Number(g.itens) || 0;

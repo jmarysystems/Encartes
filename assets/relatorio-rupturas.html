@@ -35,10 +35,10 @@ const D={};
 const ST={Ruptura:0,'Crítico':1,'Atenção':2},L=[1,2,3,4];
 const f=(v,d=1)=>v==null?'–':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:d});
 const badge=t=>`<span class="b ${t.split(' ')[0]}">${t}</span>`;
-const MV=D.mv.map(r=>({c:r[0],d:r[1],o:r[2],t:r[3],q:r[4],st:r[5],te:r[6],tr:r[7],td:r[8],oe:r[9],orf:r[10],od:r[11],ta:r[7]>0?(r[6]>0?r[6]:0)+r[4]:0}));
+const MV=D.mv.map(r=>({c:r[0],d:r[1],o:r[2],t:r[3],q:r[4],st:r[5],te:r[6],tr:r[7],td:r[8],oe:r[9],orf:r[10],od:r[11],m:r[12],ta:r[7]>0?(r[6]>0?r[6]:0)+r[4]:0}));
 MV.forEach(x=>x.ta=x.tr>0?(Math.max(x.te,0)+x.q)/x.tr:null);
-const RP=D.rp.map(r=>({s:r[0],c:r[1],d:r[2],est:r[3],m9:r[4],m10:r[5],m11:r[6],d3:r[7],d6:r[8],ref:r[9],dias:r[10],st:r[11],need:r[12],got:r[13],src:r[14],saldo:r[15],res:r[16]}));
-const RD=D.rd.map(r=>({c:r[0],d:r[1],l:r[2]}));
+const RP=D.rp.map(r=>({s:r[0],c:r[1],d:r[2],est:r[3],m9:r[4],m10:r[5],m11:r[6],d3:r[7],d6:r[8],ref:r[9],dias:r[10],st:r[11],need:r[12],got:r[13],src:r[14],saldo:r[15],res:r[16],m:r[17]}));
+const RD=D.rd.map(r=>({c:r[0],d:r[1],l:r[2],m:r[3]}));
 function csvText(h){return String(h).replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim()}
 function table(host,cols,rows,o={}){
   let sortK=o.sort,asc=o.asc??false,shown=200,q='',flt={},cur=[];
@@ -62,7 +62,7 @@ function table(host,cols,rows,o={}){
   }
   draw();
 }
-const cod={k:'c',l:'Cód.',n:1},prod={k:'d',l:'Produto'};
+const cod={k:'c',l:'Cód.',n:1},prod={k:'d',l:'Produto'},mrc={k:'m',l:'Marca'};
 const stc=(k='st')=>({k,l:'Situação',r:x=>badge(x[k]),sv:x=>-ST[x[k]]});
 const lj=(k,l)=>({k,l,r:x=>'Loja '+x[k]});
 const cob=v=>v==null?'–':f(v);
@@ -73,7 +73,7 @@ const built={};
 function show(id){nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.id==id));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id=='t-'+id));if(!built[id]){built[id]=1;build[id]()}window.scrollTo(0,0)}
 nav.onclick=e=>{if(e.target.dataset.id)show(e.target.dataset.id)};
 const stOpts=['Ruptura','Crítico','Atenção'];
-const rupCols=[lj('s','Loja'),cod,prod,{k:'est',l:'Estoque',n:1,r:x=>f(x.est)},{k:'m9',l:'Vendas set',n:1,r:x=>f(x.m9)},{k:'m10',l:'Vendas out',n:1,r:x=>f(x.m10)},{k:'m11',l:'Vendas nov',n:1,r:x=>f(x.m11)},{k:'d3',l:'Méd. diária 3m',n:1,r:x=>f(x.d3,2)},{k:'d6',l:'Méd. diária 6m',n:1,r:x=>f(x.d6,2)},{k:'ref',l:'Méd. diária ref.',n:1,r:x=>f(x.ref,2)},{k:'dias',l:'Cobertura (dias)',n:1,r:x=>x.est<=0?'0':f(x.dias)},stc(),{k:'need',l:'Necessário 30d',n:1,r:x=>f(x.need)},{k:'src',l:'Cobrir com'},{k:'saldo',l:'Falta comprar',n:1,r:x=>f(x.saldo)},{k:'res',l:'Resultado',r:x=>badge(x.res),sv:x=>x.res}];
+const rupCols=[lj('s','Loja'),cod,prod,mrc,{k:'est',l:'Estoque',n:1,r:x=>f(x.est)},{k:'m9',l:'Vendas set',n:1,r:x=>f(x.m9)},{k:'m10',l:'Vendas out',n:1,r:x=>f(x.m10)},{k:'m11',l:'Vendas nov',n:1,r:x=>f(x.m11)},{k:'d3',l:'Méd. diária 3m',n:1,r:x=>f(x.d3,2)},{k:'d6',l:'Méd. diária 6m',n:1,r:x=>f(x.d6,2)},{k:'ref',l:'Méd. diária ref.',n:1,r:x=>f(x.ref,2)},{k:'dias',l:'Cobertura (dias)',n:1,r:x=>x.est<=0?'0':f(x.dias)},stc(),{k:'need',l:'Necessário 30d',n:1,r:x=>f(x.need)},{k:'src',l:'Cobrir com'},{k:'saldo',l:'Falta comprar',n:1,r:x=>f(x.saldo)},{k:'res',l:'Resultado',r:x=>badge(x.res),sv:x=>x.res}];
 const build={
 resumo(){
   const t=document.getElementById('t-resumo'),cnt=(s,st)=>RP.filter(r=>r.s==s&&r.st==st).length,tot=s=>RP.filter(r=>r.s==s).length,mx=Math.max(...L.map(tot));
@@ -94,10 +94,10 @@ resumo(){
 },
 rup(){table(document.getElementById('t-rup'),rupCols,RP,{sort:'ref',name:'rupturas',filters:[{k:'s',label:'Loja',opts:L},{k:'st',label:'Situação',opts:stOpts},{k:'res',label:'Resultado',opts:['Resolvida','Parcial','Sem origem']}]})},
 buy(){const t=document.getElementById('t-buy');t.innerHTML='<div class="box">Itens em ruptura, crítico ou atenção que nenhuma outra loja cobre por inteiro. <b>Falta comprar</b> = necessidade para 30 dias menos o que vem por transferência.</div><div id="bx"></div>';
-  table(t.querySelector('#bx'),[lj('s','Loja'),cod,prod,{k:'est',l:'Estoque',n:1,r:x=>f(x.est)},{k:'ref',l:'Méd. diária',n:1,r:x=>f(x.ref,2)},{k:'dias',l:'Cobertura (dias)',n:1,r:x=>x.est<=0?'0':f(x.dias)},stc(),{k:'got',l:'Vem por transf.',n:1,r:x=>f(x.got)},{k:'saldo',l:'Falta comprar',n:1,r:x=>f(x.saldo)}],RP.filter(r=>r.saldo>0.05),{sort:'ref',name:'comprar',filters:[{k:'s',label:'Loja',opts:L},{k:'st',label:'Situação',opts:stOpts}]})},
+  table(t.querySelector('#bx'),[lj('s','Loja'),cod,prod,mrc,{k:'est',l:'Estoque',n:1,r:x=>f(x.est)},{k:'ref',l:'Méd. diária',n:1,r:x=>f(x.ref,2)},{k:'dias',l:'Cobertura (dias)',n:1,r:x=>x.est<=0?'0':f(x.dias)},stc(),{k:'got',l:'Vem por transf.',n:1,r:x=>f(x.got)},{k:'saldo',l:'Falta comprar',n:1,r:x=>f(x.saldo)}],RP.filter(r=>r.saldo>0.05),{sort:'ref',name:'comprar',filters:[{k:'s',label:'Loja',opts:L},{k:'st',label:'Situação',opts:stOpts}]})},
 rede(){const t=document.getElementById('t-rede');t.innerHTML='<div class="box">Cada produto em risco em alguma loja, com <b>estoque · venda média diária · cobertura em dias</b> nas quatro lojas. Células vazias: a loja não tem o item no relatório. Ordene pela cobertura de uma loja para achar quem tem sobra.</div><div id="rx"></div>';
   const cell=v=>{if(!v)return '<span class="na">–</span>';const c=v[2],k=v[1]<=0?'':(v[0]<=0?'c0':c<7?'c1':c<15?'c2':'c3');return `<span class="cv ${k}">${f(v[0])} · ${f(v[1],2)}/dia · ${v[1]>0?f(c)+' d':'s/ giro'}</span>`};
-  const cols=[cod,prod,...L.map((s,i)=>({k:'l'+i,l:'Loja '+s+' (est · dia · cob.)',r:x=>cell(x.l[i]),sv:x=>x.l[i]?(x.l[i][1]>0?(x.l[i][0]<=0?0:x.l[i][2]):1e6):-1}))];
+  const cols=[cod,prod,mrc,...L.map((s,i)=>({k:'l'+i,l:'Loja '+s+' (est · dia · cob.)',r:x=>cell(x.l[i]),sv:x=>x.l[i]?(x.l[i][1]>0?(x.l[i][0]<=0?0:x.l[i][2]):1e6):-1}))];
   table(t.querySelector('#rx'),cols,RD,{sort:'c',asc:true,name:'rede_por_produto'})},
 prem(){document.getElementById('t-prem').innerHTML=`<div class="box"><h2 style="margin-top:0">Premissas e critérios</h2><ul>
   <li><b>Fonte:</b> Relatório 219 (Resumo de Produtos Vendidos no Mês) das empresas 1 a 4, com vendas de 01/01 a 30/11/2026 e estoque atual da <b>área de venda</b> (avarias ficam fora).</li>
@@ -113,8 +113,8 @@ L.forEach(s=>build['l'+s]=()=>{
   const t=document.getElementById('t-l'+s),mine=RP.filter(r=>r.s==s),rec=MV.filter(x=>x.t==s),env=MV.filter(x=>x.o==s);
   t.innerHTML=`<div class="cards"><div class="card r"><small>Itens em risco na Loja ${s}</small><b>${f(mine.length,0)}</b></div><div class="card g"><small>Itens a receber</small><b>${f(rec.length,0)}</b></div><div class="card"><small>Itens a enviar</small><b>${f(env.length,0)}</b></div><div class="card a"><small>Sem origem (comprar)</small><b>${f(mine.filter(r=>r.res=='Sem origem').length,0)}</b></div></div>
   <h2>Loja ${s} deve RECEBER</h2><div id="r${s}"></div><h2>Loja ${s} deve ENVIAR</h2><div id="e${s}"></div>`;
-  table(t.querySelector('#r'+s),[cod,prod,lj('o','Origem'),{k:'q',l:'Qtd. a receber',n:1,r:x=>'<b>'+f(x.q)+'</b>'},stc(),{k:'te',l:'Estoque atual',n:1,r:x=>f(x.te)},{k:'tr',l:'Méd. diária',n:1,r:x=>f(x.tr,2)},{k:'td',l:'Cobertura hoje (dias)',n:1,r:x=>x.te<=0?'0':f(x.td)},{k:'ta',l:'Cobertura após receber (dias)',n:1,r:x=>cob(x.ta)}],rec,{sort:'tr',name:'loja'+s+'_receber',filters:[{k:'o',label:'Origem',opts:L.filter(l=>l!=s)},{k:'st',label:'Situação',opts:stOpts}]});
-  table(t.querySelector('#e'+s),[cod,prod,lj('t','Destino'),{k:'q',l:'Qtd. a enviar',n:1,r:x=>'<b>'+f(x.q)+'</b>'},{k:'oe',l:'Estoque atual',n:1,r:x=>f(x.oe)},{k:'orf',l:'Méd. diária',n:1,r:x=>f(x.orf,2)},{k:'od',l:'Cobertura após envio (dias)',n:1,r:x=>x.od==null?'sem giro':f(x.od)},{k:'st',l:'Situação no destino',r:x=>badge(x.st),sv:x=>-ST[x.st]}],env,{sort:'q',name:'loja'+s+'_enviar',filters:[{k:'t',label:'Destino',opts:L.filter(l=>l!=s)}]});
+  table(t.querySelector('#r'+s),[cod,prod,mrc,lj('o','Origem'),{k:'q',l:'Qtd. a receber',n:1,r:x=>'<b>'+f(x.q)+'</b>'},stc(),{k:'te',l:'Estoque atual',n:1,r:x=>f(x.te)},{k:'tr',l:'Méd. diária',n:1,r:x=>f(x.tr,2)},{k:'td',l:'Cobertura hoje (dias)',n:1,r:x=>x.te<=0?'0':f(x.td)},{k:'ta',l:'Cobertura após receber (dias)',n:1,r:x=>cob(x.ta)}],rec,{sort:'tr',name:'loja'+s+'_receber',filters:[{k:'o',label:'Origem',opts:L.filter(l=>l!=s)},{k:'st',label:'Situação',opts:stOpts}]});
+  table(t.querySelector('#e'+s),[cod,prod,mrc,lj('t','Destino'),{k:'q',l:'Qtd. a enviar',n:1,r:x=>'<b>'+f(x.q)+'</b>'},{k:'oe',l:'Estoque atual',n:1,r:x=>f(x.oe)},{k:'orf',l:'Méd. diária',n:1,r:x=>f(x.orf,2)},{k:'od',l:'Cobertura após envio (dias)',n:1,r:x=>x.od==null?'sem giro':f(x.od)},{k:'st',l:'Situação no destino',r:x=>badge(x.st),sv:x=>-ST[x.st]}],env,{sort:'q',name:'loja'+s+'_enviar',filters:[{k:'t',label:'Destino',opts:L.filter(l=>l!=s)}]});
 });
 show('resumo');
 </script></body></html>
