@@ -1,7 +1,7 @@
 // Detalhe do encarte: produtos com estoque por loja, filtros, importação e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261129f';
-import * as ui from '../ui.js?v=20261129f';
-import { statusDoEncarte } from './encartes.js?v=20261129f';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217a';
+import * as ui from '../ui.js?v=20261217a';
+import { statusDoEncarte } from './encartes.js?v=20261217a';
 
 const separar = (loja) => {
   const nome = loja.nome || '';
@@ -105,6 +105,7 @@ export async function render(raiz, ctx, encarteId) {
         <div class="linha-acoes">
           <span class="sub" id="resumo"></span>
           <button type="button" class="botao-pequeno" id="imprimir">Imprimir relatório</button>
+          <button type="button" class="botao-pequeno" id="conferencia">Conferência</button>
           <button type="button" class="botao-pequeno" id="exportar">Exportar Excel</button>
           <button type="button" class="botao-pequeno" id="rupturas">
             Análise de Ruptura e Transferência(Ativos)</button>
@@ -573,6 +574,7 @@ export async function render(raiz, ctx, encarteId) {
   botaoImprimir.addEventListener('click', imprimir);
   botaoExportar.addEventListener('click', exportar);
   raiz.querySelector('#rupturas')?.addEventListener('click', gerarRupturas);
+  raiz.querySelector('#conferencia')?.addEventListener('click', gerarConferencia);
 
 
 
@@ -631,10 +633,10 @@ async function obterTokenPublicacao() {
   return digitado.trim();
 }
 
-async function publicarTemporario(html) {
+async function publicarTemporario(html, nomeArquivo) {
   const token = await obterTokenPublicacao();
 
-  const nome = `relatorio-${carimboData()}.html`;
+  const nome = nomeArquivo || `relatorio-${carimboData()}.html`;
   const resposta = await fetch(
     `https://api.github.com/repos/${REPO_TEMP}/contents/${nome}`, {
       method: 'PUT',
@@ -655,6 +657,98 @@ async function publicarTemporario(html) {
   }
 
   return `${URL_TEMP}/${nome}`;
+}
+
+
+// ---------------------------------------- conferência (abaixo do custo)
+async function gerarConferencia() {
+  const botao = raiz.querySelector('#conferencia');
+  const rotulo = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = 'Gerando conferência…';
+  try {
+    if (!itens.length) { ui.toast('O encarte está vazio.', 'erro'); return; }
+    const ids = Array.from(new Set(itens.map((i) => i.produto_id).filter(Boolean)));
+    const custos = new Map(); // produto_id|loja_id -> {custo, fonte}
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await sb.from('produto_por_estabelecimento')
+        .select('produto_id, loja_id, custo_ultima_entrada, custo_reposicao')
+        .in('produto_id', ids.slice(i, i + 100));
+      if (error) throw new Error(error.message);
+      for (const l of data || []) {
+        const ult = Number(l.custo_ultima_entrada) || 0;
+        const rep = Number(l.custo_reposicao) || 0;
+        custos.set(`${l.produto_id}|${l.loja_id}`, ult > 0
+          ? { custo: ult, fonte: 'última entrada' }
+          : { custo: rep, fonte: 'reposição (fallback)' });
+      }
+    }
+    const linhas = [];
+    let semCusto = 0;
+    for (const item of itens) {
+      const preco = Number(item.preco_venda) || 0;
+      if (!(preco > 0)) continue;
+      for (const loja of colunas) {
+        const c = custos.get(`${item.produto_id}|${loja.id}`);
+        if (!c || !(c.custo > 0)) { semCusto += 1; continue; }
+        if (preco >= c.custo) continue;
+        const estoque = Number(item.estoques?.[loja.id]) || 0;
+        linhas.push({ loja: `${loja.codigo} - ${loja.cidade}`, sku: item.sku,
+          descricao: item.descricao || '', ean: item.ean || '', unidade: item.unidade || 'UN',
+          preco, custo: c.custo, fonte: c.fonte, estoque,
+          exposicao: Math.max(estoque, 0) * (c.custo - preco) });
+      }
+    }
+    linhas.sort((a, b) => b.exposicao - a.exposicao);
+    const skus = new Set(linhas.map((l) => l.sku)).size;
+    const exposicaoTotal = linhas.reduce((s2, l) => s2 + l.exposicao, 0);
+    const estoquePos = linhas.reduce((s2, l) => s2 + Math.max(l.estoque, 0), 0);
+    const hoje = new Date().toLocaleDateString('pt-BR');
+    const qtd = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+    const corpo = linhas.map((l, i) => `<tr><td class="n">${i + 1}</td><td>${ui.esc(l.loja)}</td>`
+      + `<td><b>${ui.esc(l.sku)} - ${ui.esc(l.descricao)}</b><div class="sub">EAN ${ui.esc(l.ean)} · ${ui.esc(l.unidade)} · custo ${ui.esc(l.fonte)}</div></td>`
+      + `<td class="n">${moeda(l.preco)}</td><td class="n">${moeda(l.custo)}</td>`
+      + `<td class="n neg"><b>-${moeda(l.custo - l.preco)}</b><div class="sub">-${((l.custo - l.preco) / l.custo * 100).toFixed(2).replace('.', ',')}%</div></td>`
+      + `<td class="n">${qtd(l.estoque)}</td><td class="n"><b>${moeda(l.exposicao)}</b></td></tr>`).join('\n');
+    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">`
+      + `<meta name="viewport" content="width=device-width,initial-scale=1">`
+      + `<title>${ui.esc(encarte.nome)} ${ui.esc(encarte.codigo)} - conferência ${hoje}</title><style>`
+      + `*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;background:#eef3f8;color:#17202a;margin:0;padding:24px}`
+      + `.wrap{max-width:1280px;margin:auto}h1{color:#0b2a4a;margin:0 0 6px;font-size:28px}h2{color:#0b2a4a;margin:30px 0 10px;font-size:21px}.sub{color:#667;font-size:12px}`
+      + `.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:18px 0}`
+      + `.card{background:#fff;border-top:4px solid #1565c0;border-radius:10px;padding:16px;box-shadow:0 1px 4px #0002}.card b{font-size:25px;color:#0b2a4a;display:block;margin-bottom:4px}`
+      + `.nota{background:#fff8e1;border-left:4px solid #f2b705;padding:13px 16px;border-radius:6px;margin:16px 0;font-size:14px;line-height:1.45}`
+      + `.tablewrap{overflow-x:auto;background:#fff;border-radius:10px;box-shadow:0 1px 4px #0002}`
+      + `table{width:100%;border-collapse:collapse;min-width:1050px}th{background:#0b2a4a;color:#fff;text-align:left;padding:11px 10px;font-size:13px;white-space:nowrap}`
+      + `td{padding:10px;border-top:1px solid #e5e8eb;font-size:14px;vertical-align:top}tbody tr:nth-child(even){background:#f7fafc}`
+      + `.n{text-align:right;white-space:nowrap}th.n{text-align:right}.neg{color:#b3261e}`
+      + `tfoot td{background:#dcebf7;font-weight:bold;border-top:2px solid #1565c0}`
+      + `@media(max-width:700px){body{padding:12px}h1{font-size:22px}}</style></head><body><div class="wrap">`
+      + `<h1>${ui.esc(encarte.nome)} (${ui.esc(encarte.codigo)}) — conferência</h1>`
+      + `<div class="sub">Claeck Supermercados · ${itens.length} itens · conferência em ${hoje} · custo da última entrada por loja</div>`
+      + `<div class="cards"><div class="card"><b>${skus} SKUs</b>abaixo do custo, de ${itens.length} itens</div>`
+      + `<div class="card"><b>${linhas.length} loja-itens</b>com promo abaixo do custo</div>`
+      + `<div class="card"><b>${moeda(exposicaoTotal)}</b>exposição no estoque positivo</div></div>`
+      + `<div class="nota"><b>Leitura:</b> são <b>${skus} SKUs</b> e <b>${linhas.length} loja-itens</b> com preço promocional menor que o custo da última entrada da própria loja (fallback custo de reposição); exposição de <b>${moeda(exposicaoTotal)}</b> no estoque positivo de ${qtd(estoquePos)} un. Pode haver promoção combinada/bonificação — a lista é para validação.${semCusto ? ` ${semCusto} loja-itens sem custo para comparar ficaram fora.` : ''}</div>`
+      + `<h2>Preço promocional abaixo do custo</h2>`
+      + (linhas.length
+        ? `<div class="tablewrap"><table><thead><tr><th class="n">#</th><th>Loja</th><th>SKU - Descrição</th><th class="n">Preço Promocional</th><th class="n">Custo</th><th class="n">Diferença</th><th class="n">Estoque</th><th class="n">Exposição</th></tr></thead><tbody>${corpo}</tbody>`
+          + `<tfoot><tr><td colspan="7">Total (${linhas.length} loja-itens)</td><td class="n">${moeda(exposicaoTotal)}</td></tr></tfoot></table></div>`
+        : '<p>Nenhum item abaixo do custo.</p>')
+      + `</div></body></html>`;
+    botao.textContent = 'Publicando…';
+    const slug = String(encarte.codigo || 'encarte').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const link = await publicarTemporario(html, `conferencia-${slug}-${carimboData()}.html`);
+    botao.textContent = 'Aguardando o GitHub…';
+    await esperarPublicacao(link);
+    ui.toast('Conferência publicada: ' + link);
+    window.open(link, '_blank');
+  } catch (erro) {
+    ui.toast(erro.message, 'erro');
+  } finally {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  }
 }
 
 // ---------------------------------------- análise de ruptura (itens do encarte)
