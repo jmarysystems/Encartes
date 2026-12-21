@@ -1,7 +1,7 @@
 // Dashboard de encartes: resumo geral, por mês e por encarte.
-import { listar } from '../api.js?v=20261220a';
-import * as ui from '../ui.js?v=20261220a';
-import { statusDoEncarte } from './encartes.js?v=20261220a';
+import { listar } from '../api.js?v=20261221a';
+import * as ui from '../ui.js?v=20261221a';
+import { statusDoEncarte } from './encartes.js?v=20261221a';
 
 const mesDe = (data) => {
   if (!data) return 'Sem data';
@@ -36,7 +36,7 @@ export async function render(raiz, ctx) {
 
   for (const e of encartes) {
     const st = statusDoEncarte(e);
-    if (st.texto === 'Finalizado') finalizados += 1;
+    if (st.finalizado) finalizados += 1;
     else emAndamento += 1;
 
     const chave = mesDe(e.data_inicial);
@@ -59,6 +59,8 @@ export async function render(raiz, ctx) {
     <td class="num">${ui.num(d.estoque, 0)}</td>
   </tr>`).join('');
 
+  const temCanal = encartes.some((e) => 'canal' in e);
+  const temTipo = encartes.some((e) => 'tipo_oferta' in e);
   const linhasEncarte = encartes.map((e) => {
     const st = statusDoEncarte(e);
     const d = itensPorEncarte.get(e.id) || { itens: 0, estoque: 0 };
@@ -68,6 +70,8 @@ export async function render(raiz, ctx) {
       <td>${e.data_inicial ? ui.dataBR(e.data_inicial) : '—'}</td>
       <td>${e.data_final ? ui.dataBR(e.data_final) : '—'}</td>
       <td>${ui.badge(st.texto, st.cor)}</td>
+      ${temCanal ? `<td>${ui.esc(e.canal || '—')}</td>` : ''}
+      ${temTipo ? `<td>${ui.esc(e.tipo_oferta || '—')}</td>` : ''}
       <td class="num">${ui.num(d.itens, 0)}</td>
       <td class="num">${ui.num(d.estoque, 0)}</td>
       <td class="acoes"><a class="botao-pequeno" href="#/encarte/${encodeURIComponent(e.id)}">Abrir</a></td>
@@ -111,7 +115,8 @@ export async function render(raiz, ctx) {
       <h2>Resumo por encarte</h2>
       ${encartes.length ? `<div class="tabela-rolagem"><table>
         <thead><tr><th>Código</th><th>Nome</th><th>Início</th><th>Fim</th>
-          <th>Status</th><th class="num">Itens</th><th class="num">Estoque</th>
+          <th>Status</th>${temCanal ? '<th>Canal</th>' : ''}${temTipo ? '<th>Tipo de Oferta</th>' : ''}
+          <th class="num">Itens</th><th class="num">Estoque</th>
           <th></th></tr></thead>
         <tbody>${linhasEncarte}</tbody>
       </table></div>` : ui.vazio('Nenhum encarte cadastrado.')}

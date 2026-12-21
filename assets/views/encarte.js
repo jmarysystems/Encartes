@@ -1,7 +1,7 @@
 // Detalhe do encarte: produtos com estoque por loja, filtros, importação e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261220a';
-import * as ui from '../ui.js?v=20261220a';
-import { statusDoEncarte } from './encartes.js?v=20261220a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261221a';
+import * as ui from '../ui.js?v=20261221a';
+import { statusDoEncarte } from './encartes.js?v=20261221a';
 
 const separar = (loja) => {
   const nome = loja.nome || '';
@@ -25,6 +25,81 @@ const moedaNumero = (v) => (Number(v) || 0).toLocaleString('pt-BR', {
 const moeda = (v) => (Number(v) || 0).toLocaleString('pt-BR', {
   style: 'currency', currency: 'BRL',
 });
+
+// == regra-precos inicio ==
+// Antes do SQL (sem a coluna preco_promocional na consulta): o preco gravado
+// em preco_venda era o promocional (Preco 2) e o Preco de Venda fica vazio.
+// Depois do SQL: preco_venda = Preco de Venda (Preco 1) e
+// preco_promocional = Preco Promocional (Preco 2). Nunca espelhar um no outro.
+export function precosDoItem(item) {
+  if (!item) return { precoVenda: null, precoPromocional: null, migrado: false };
+  if ('preco_promocional' in item && item.preco_promocional !== undefined) {
+    return {
+      precoVenda: item.preco_venda ?? null,
+      precoPromocional: item.preco_promocional ?? null,
+      migrado: true,
+    };
+  }
+  return {
+    precoVenda: null,
+    precoPromocional: item.preco_venda ?? null,
+    migrado: false,
+  };
+}
+
+export const erroColunaInexistente = (erro) => /could not find|schema cache|does not exist|pgrst204|column .* (of|in)/i
+  .test(String(erro?.message || erro || ''));
+
+// Importacao: com duas colunas de preco, Preco de Venda/Preco 1 e
+// Preco Promocional/Preco 2; com uma coluna so (layout antigo), ela vale
+// como Preco Promocional, mesmo se o titulo for "PRECO DE VENDA".
+export function indicesPrecos(cabecalho) {
+  const norm = cabecalho.map((h) => String(h || '').trim().toUpperCase());
+  const achar = (partes) => norm.findIndex((h) => partes.some((p) => h.includes(p)));
+  const venda = achar(['PREÇO DE VENDA', 'PRECO DE VENDA', 'PREÇO 1', 'PRECO 1']);
+  const promo = achar(['PREÇO PROMOCIONAL', 'PRECO PROMOCIONAL', 'PROMOCIONAL',
+    'PREÇO 2', 'PRECO 2']);
+  const generico = norm.findIndex((h, i) => i !== venda && i !== promo
+    && (h.includes('PREÇO') || h.includes('PRECO')));
+  if (venda >= 0 && promo >= 0) return { venda, promo };
+  if (promo >= 0 && generico >= 0) return { venda: generico, promo };
+  if (venda >= 0 && generico >= 0) return { venda, promo: generico };
+  const unico = promo >= 0 ? promo : (venda >= 0 ? venda : generico);
+  return { venda: -1, promo: unico };
+}
+// == regra-precos fim ==
+
+const moedaOuTraco = (v) => (v === null || v === undefined || v === '' ? '—' : moeda(v));
+
+const AVISO_SQL_ITEM = 'Falta rodar o SQL dos campos novos do Mercafacil '
+  + '(encartes-mercafacil.sql): o Preço Promocional foi salvo em preco_venda '
+  + 'e os campos novos (Preço de Venda, grupo, CPF, ativa) não foram gravados.';
+
+// Salva com os campos novos; se a coluna ainda nao existe, salva o fallback
+// (promocional em preco_venda) e avisa, sem perder a edicao.
+async function atualizarItemComFallback(id, dados, fallback) {
+  try {
+    await atualizar('encarte_itens', id, dados);
+    return false;
+  } catch (erro) {
+    if (!erroColunaInexistente(erro)) throw erro;
+    await atualizar('encarte_itens', id, fallback);
+    ui.toast(AVISO_SQL_ITEM, 'erro');
+    return true;
+  }
+}
+
+async function criarItemComFallback(dados, fallback) {
+  try {
+    await criar('encarte_itens', dados);
+    return false;
+  } catch (erro) {
+    if (!erroColunaInexistente(erro)) throw erro;
+    await criar('encarte_itens', fallback);
+    ui.toast(AVISO_SQL_ITEM, 'erro');
+    return true;
+  }
+}
 
 export async function render(raiz, ctx, encarteId) {
   const [encarte] = await listar('encartes', { eq: { id: encarteId } });
@@ -58,7 +133,17 @@ export async function render(raiz, ctx, encarteId) {
           <h2>${ui.esc(encarte.nome)} ${ui.badge(st.texto, st.cor)}</h2>
           <p class="sub">${ui.esc(encarte.codigo)} · de ${
             encarte.data_inicial ? ui.dataBR(encarte.data_inicial) : '—'} a ${
-            encarte.data_final ? ui.dataBR(encarte.data_final) : '—'}</p>
+            encarte.data_final ? ui.dataBR(encarte.data_final) : '—'}${
+            encarte.descricao ? ` · ${ui.esc(encarte.descricao)}` : ''}${
+            encarte.canal ? ` · Canal: ${ui.esc(encarte.canal)}` : ''}${
+            encarte.tipo_oferta ? ` · ${ui.esc(encarte.tipo_oferta)}` : ''}${
+            encarte.lojas_participantes
+              ? ` · Lojas: ${ui.esc(encarte.lojas_participantes)}` : ''}${
+            encarte.segmento_publico
+              ? ` · Segmento: ${ui.esc(encarte.segmento_publico)}` : ''}${
+            encarte.origem ? ` · Origem: ${ui.esc(encarte.origem)}${
+              encarte.origem_id ? ` (${ui.esc(encarte.origem_id)})` : ''}` : ''}</p>
+          <p class="sub" id="aviso-sql" hidden></p>
         </div>
         <div class="linha-acoes">
           ${podeEditar ? '<button type="button" class="botao-pequeno" id="adicionar">Adicionar item</button>' : ''}
@@ -184,6 +269,24 @@ export async function render(raiz, ctx, encarteId) {
       (s, i) => s + (Number(i.estoques?.[c.id]) || 0), 0));
     const totalGeral = totais.reduce((s, v) => s + v, 0);
 
+    // Colunas novas só depois do SQL (quando vêm na consulta).
+    const temGrupo = itens.some((i) => 'grupo' in i);
+    const temMinCpf = itens.some((i) => 'min_cpf' in i);
+    const temMaxCpf = itens.some((i) => 'max_cpf' in i);
+    const temAtiva = itens.some((i) => 'ativa' in i);
+    const extras = [temGrupo, temMinCpf, temMaxCpf, temAtiva].filter(Boolean).length;
+
+    const avisoSql = raiz.querySelector('#aviso-sql');
+    if (avisoSql) {
+      const semSql = !('status' in encarte)
+        || (itens.length > 0 && !itens.some((i) => 'preco_promocional' in i));
+      avisoSql.hidden = !semSql;
+      avisoSql.textContent = semSql
+        ? 'Campos novos do Mercafacil aguardando o SQL (encartes-mercafacil.sql): '
+          + 'o preço exibido em Preço Promocional é o gravado e o Preço de Venda fica vazio.'
+        : '';
+    }
+
     alvo.innerHTML = `
       <div class="tabela-rolagem"><table>
         <thead>
@@ -192,7 +295,12 @@ export async function render(raiz, ctx, encarteId) {
             <th rowspan="2">EAN</th>
             <th rowspan="2">Descrição</th>
             <th rowspan="2">Un.</th>
-            <th rowspan="2" class="num">Preço de venda</th>
+            <th rowspan="2" class="num">Preço de Venda</th>
+            <th rowspan="2" class="num">Preço Promocional</th>
+            ${temGrupo ? '<th rowspan="2">Grupo</th>' : ''}
+            ${temMinCpf ? '<th rowspan="2" class="num">Mín. CPF</th>' : ''}
+            ${temMaxCpf ? '<th rowspan="2" class="num">Máx. CPF</th>' : ''}
+            ${temAtiva ? '<th rowspan="2">Ativa</th>' : ''}
             ${colunas.map((c) => `<th class="num ${c.id === ordenar ? 'ordenado' : ''}">${
               ui.esc(c.codigo)}<br><span class="sub">${ui.esc(c.cidade)}</span></th>`).join('')}
             <th rowspan="2" class="num">Total</th>
@@ -203,15 +311,22 @@ export async function render(raiz, ctx, encarteId) {
         <tbody>
           ${lista.map((i) => {
             const total = totalDoItem(i);
+            const precos = precosDoItem(i);
+            const celulaPreco = (valor) => (podeEditar
+              ? `<button type="button" class="botao-pequeno"
+                   data-preco="${ui.esc(i.id)}">${moedaOuTraco(valor)}</button>`
+              : moedaOuTraco(valor));
             return `<tr>
               <td class="mono">${ui.esc(i.sku)}</td>
               <td class="mono">${ui.esc(i.ean || '—')}</td>
               <td>${ui.esc(i.descricao || '')}</td>
               <td>${ui.esc(i.unidade || '')}</td>
-              <td class="num">${podeEditar
-                ? `<button type="button" class="botao-pequeno"
-                     data-preco="${ui.esc(i.id)}">${moeda(i.preco_venda)}</button>`
-                : moeda(i.preco_venda)}</td>
+              <td class="num">${celulaPreco(precos.precoVenda)}</td>
+              <td class="num">${celulaPreco(precos.precoPromocional)}</td>
+              ${temGrupo ? `<td>${ui.esc(i.grupo || '—')}</td>` : ''}
+              ${temMinCpf ? `<td class="num">${i.min_cpf ?? '—'}</td>` : ''}
+              ${temMaxCpf ? `<td class="num">${i.max_cpf ?? '—'}</td>` : ''}
+              ${temAtiva ? `<td>${i.ativa === false ? 'Não' : 'Sim'}</td>` : ''}
               ${colunas.map((c) => {
                 const v = Number(i.estoques?.[c.id]) || 0;
                 return `<td class="num">${podeEditar
@@ -227,7 +342,7 @@ export async function render(raiz, ctx, encarteId) {
           }).join('')}
         </tbody>
         <tfoot><tr>
-          <th colspan="5" class="num">Total (${lista.length} itens)</th>
+          <th colspan="${6 + extras}" class="num">Total (${lista.length} itens)</th>
           ${totais.map((v) => `<th class="num">${ui.num(v, 3)}</th>`).join('')}
           <th class="num">${ui.num(totalGeral, 3)}</th>
           <th></th>
@@ -243,14 +358,33 @@ export async function render(raiz, ctx, encarteId) {
         const item = itens.find((i) => i.id === b.dataset.preco);
         if (!item) return;
 
+        const precos = precosDoItem(item);
+        const valorInput = (v) => (v === null || v === undefined ? '' : Number(v));
         const { fechar, corpo } = ui.modal({
-          titulo: `Preço de venda — ${item.sku}`,
-          largura: '460px',
+          titulo: `Preços — ${item.sku}`,
+          largura: '560px',
           corpo: `
             <p class="sub">${ui.esc(item.descricao || '')}</p>
-            <label class="campo"><span>Preço de venda (R$)</span>
-              <input id="preco" type="number" step="0.01" autofocus
-                     value="${Number(item.preco_venda) || 0}"></label>
+            <div class="grade grade-2">
+              <label class="campo"><span>Preço de Venda (R$)</span>
+                <input id="preco-venda" type="number" step="0.01" min="0"
+                       value="${valorInput(precos.precoVenda)}"></label>
+              <label class="campo"><span>Preço Promocional (R$)</span>
+                <input id="preco-promocional" type="number" step="0.01" min="0" autofocus
+                       value="${valorInput(precos.precoPromocional)}"></label>
+              <label class="campo"><span>Grupo</span>
+                <input id="grupo" value="${ui.esc(item.grupo || '')}"></label>
+              <label class="campo"><span>Tipo de Oferta</span>
+                <input id="tipo-oferta" value="${ui.esc(item.tipo_oferta || '')}"></label>
+              <label class="campo"><span>Mín. CPF</span>
+                <input id="min-cpf" type="number" step="1" min="0"
+                       value="${valorInput(item.min_cpf)}"></label>
+              <label class="campo"><span>Máx. CPF</span>
+                <input id="max-cpf" type="number" step="1" min="0"
+                       value="${valorInput(item.max_cpf)}"></label>
+              <label class="campo"><span>Ativa</span>
+                <input id="ativa" type="checkbox" ${item.ativa === false ? '' : 'checked'}></label>
+            </div>
             <div class="linha-acoes" style="margin-top:12px">
               <button type="button" class="botao-primario" id="salvar">Salvar</button>
               <button type="button" id="cancelar">Cancelar</button>
@@ -259,10 +393,30 @@ export async function render(raiz, ctx, encarteId) {
 
         corpo.querySelector('#cancelar').addEventListener('click', fechar);
         corpo.querySelector('#salvar').addEventListener('click', async () => {
-          const valor = Number(corpo.querySelector('#preco').value) || 0;
+          const numeroOuNulo = (id) => {
+            const v = corpo.querySelector(id).value;
+            return v === '' ? null : Number(v);
+          };
+          const precoVenda = numeroOuNulo('#preco-venda');
+          const precoPromocional = numeroOuNulo('#preco-promocional');
+          const dados = {
+            preco_venda: precoVenda,
+            preco_promocional: precoPromocional,
+            grupo: corpo.querySelector('#grupo').value.trim() || null,
+            tipo_oferta: corpo.querySelector('#tipo-oferta').value.trim() || null,
+            min_cpf: numeroOuNulo('#min-cpf'),
+            max_cpf: numeroOuNulo('#max-cpf'),
+            ativa: corpo.querySelector('#ativa').checked,
+          };
           try {
-            await atualizar('encarte_itens', item.id, { preco_venda: valor });
-            item.preco_venda = valor;
+            const semSql = await atualizarItemComFallback(item.id, dados,
+              { preco_venda: precoPromocional ?? 0 });
+            if (semSql) {
+              item.preco_venda = precoPromocional ?? 0;
+              delete item.preco_promocional;
+            } else {
+              Object.assign(item, dados);
+            }
             fechar();
             desenhar();
           } catch (erro) { ui.toast(erro.message, 'erro'); }
@@ -376,12 +530,14 @@ export async function render(raiz, ctx, encarteId) {
         const estoques = colunas.map((c) => Number(i.estoques?.[c.id]) || 0);
         const total = estoques.reduce((s, v) => s + v, 0);
         const status = statusDe(estoques);
+        const precos = precosDoItem(i);
         return `<tr>
           <td class="mono">${i.sku}</td>
           <td class="mono">${i.ean || ''}</td>
           <td>${i.descricao || ''}</td>
           <td>${i.unidade || ''}</td>
-          <td class="num">${moeda(i.preco_venda)}</td>
+          <td class="num">${moedaOuTraco(precos.precoVenda)}</td>
+          <td class="num">${moedaOuTraco(precos.precoPromocional)}</td>
           ${estoques.map((v) => `<td class="num ${
             v === 0 ? 'zero' : v <= 15 ? 'baixo' : ''}">${moedaNumero(v)}</td>`).join('')}
           <td class="num forte">${moedaNumero(total)}</td>
@@ -433,6 +589,9 @@ export async function render(raiz, ctx, encarteId) {
       <h1>Relatório do Encarte — ${encarte.nome}</h1>
       <div class="sub">${encarte.codigo} · ${ui.dataBR(encarte.data_inicial)} a ${
         ui.dataBR(encarte.data_final)} · ${escTexto(st.texto)}${
+        encarte.descricao ? ` · ${escTexto(encarte.descricao)}` : ''}${
+        encarte.canal ? ` · Canal: ${escTexto(encarte.canal)}` : ''}${
+        encarte.tipo_oferta ? ` · ${escTexto(encarte.tipo_oferta)}` : ''}${
         termo ? ` · Filtro: “${escTexto(termo)}”` : ''}</div>
     </div>
     <div class="direita">Emissão: <strong>${
@@ -460,14 +619,14 @@ export async function render(raiz, ctx, encarteId) {
   <table>
     <thead><tr>
       <th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
-      <th class="num">Preço de venda</th>
+      <th class="num">Preço de Venda</th><th class="num">Preço Promocional</th>
       ${colunas.map((c) => `<th class="num">${c.codigo}<br><span class="sub">${
         c.cidade}</span></th>`).join('')}
       <th class="num">Total</th><th>Status</th>
     </tr></thead>
     <tbody>${linhas}</tbody>
     <tfoot><tr class="subtotal">
-      <td colspan="5">Subtotal por estabelecimento (${lista.length} SKUs)</td>
+      <td colspan="6">Subtotal por estabelecimento (${lista.length} SKUs)</td>
       ${totaisLoja.map((v) => `<td class="num">${moedaNumero(v)}</td>`).join('')}
       <td class="num">${moedaNumero(volume)}</td><td></td>
     </tr></tfoot>
@@ -506,20 +665,28 @@ export async function render(raiz, ctx, encarteId) {
       const lista = filtrados();
       if (!lista.length) { ui.toast('Nada para exportar.', 'erro'); return; }
 
-      const dados = [['SKU', 'EAN', 'Descrição', 'Un.', 'Preço de venda',
+      const temExtras = lista.some((i) => 'grupo' in i || 'min_cpf' in i
+        || 'max_cpf' in i || 'ativa' in i);
+      const dados = [['SKU', 'EAN', 'Descrição', 'Un.', 'Preço de Venda',
+        'Preço Promocional',
+        ...(temExtras ? ['Grupo', 'Mín. CPF', 'Máx. CPF', 'Ativa'] : []),
         ...colunas.map((c) => `${c.codigo} - ${c.cidade}`), 'Total']];
 
       for (const i of lista) {
         const estoques = colunas.map((c) => Number(i.estoques?.[c.id]) || 0);
+        const precos = precosDoItem(i);
         dados.push([i.sku, i.ean || '', i.descricao || '', i.unidade || '',
-          Number(i.preco_venda) || 0,
+          precos.precoVenda ?? '', precos.precoPromocional ?? '',
+          ...(temExtras ? [i.grupo || '', i.min_cpf ?? '', i.max_cpf ?? '',
+            i.ativa === false ? 'Não' : 'Sim'] : []),
           ...estoques, estoques.reduce((s, v) => s + v, 0)]);
       }
 
       const XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
       const planilha = XLSX.utils.aoa_to_sheet(dados);
       planilha['!cols'] = [
-        { wch: 12 }, { wch: 16 }, { wch: 48 }, { wch: 6 }, { wch: 14 },
+        { wch: 12 }, { wch: 16 }, { wch: 48 }, { wch: 6 }, { wch: 14 }, { wch: 16 },
+        ...(temExtras ? [{ wch: 24 }, { wch: 10 }, { wch: 10 }, { wch: 8 }] : []),
         ...colunas.map(() => ({ wch: 18 })), { wch: 14 },
       ];
 
@@ -686,7 +853,8 @@ async function gerarConferencia() {
     const linhas = [];
     let semCusto = 0;
     for (const item of itens) {
-      const preco = Number(item.preco_venda) || 0;
+      const precosItem = precosDoItem(item);
+      const preco = Number(precosItem.precoPromocional) || 0;
       if (!(preco > 0)) continue;
       for (const loja of colunas) {
         const c = custos.get(`${item.produto_id}|${loja.id}`);
@@ -695,7 +863,7 @@ async function gerarConferencia() {
         const estoque = Number(item.estoques?.[loja.id]) || 0;
         linhas.push({ loja: `${loja.codigo} - ${loja.cidade}`, sku: item.sku,
           descricao: item.descricao || '', ean: item.ean || '', unidade: item.unidade || 'UN',
-          preco, custo: c.custo, fonte: c.fonte, estoque,
+          preco, precoVenda: precosItem.precoVenda, custo: c.custo, fonte: c.fonte, estoque,
           exposicao: Math.max(estoque, 0) * (c.custo - preco) });
       }
     }
@@ -707,7 +875,7 @@ async function gerarConferencia() {
     const qtd = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
     const corpo = linhas.map((l, i) => `<tr><td class="n">${i + 1}</td><td>${ui.esc(l.loja)}</td>`
       + `<td><b>${ui.esc(l.sku)} - ${ui.esc(l.descricao)}</b><div class="sub">EAN ${ui.esc(l.ean)} · ${ui.esc(l.unidade)} · custo ${ui.esc(l.fonte)}</div></td>`
-      + `<td class="n">${moeda(l.preco)}</td><td class="n">${moeda(l.custo)}</td>`
+      + `<td class="n">${moedaOuTraco(l.precoVenda)}</td><td class="n">${moeda(l.preco)}</td><td class="n">${moeda(l.custo)}</td>`
       + `<td class="n neg"><b>-${moeda(l.custo - l.preco)}</b><div class="sub">-${((l.custo - l.preco) / l.custo * 100).toFixed(2).replace('.', ',')}%</div></td>`
       + `<td class="n">${qtd(l.estoque)}</td><td class="n"><b>${moeda(l.exposicao)}</b></td></tr>`).join('\n');
     const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">`
@@ -732,8 +900,8 @@ async function gerarConferencia() {
       + `<div class="nota"><b>Leitura:</b> são <b>${skus} SKUs</b> e <b>${linhas.length} loja-itens</b> com preço promocional menor que o custo da última entrada da própria loja (fallback custo de reposição); exposição de <b>${moeda(exposicaoTotal)}</b> no estoque positivo de ${qtd(estoquePos)} un. Pode haver promoção combinada/bonificação — a lista é para validação.${semCusto ? ` ${semCusto} loja-itens sem custo para comparar ficaram fora.` : ''}</div>`
       + `<h2>Preço promocional abaixo do custo</h2>`
       + (linhas.length
-        ? `<div class="tablewrap"><table><thead><tr><th class="n">#</th><th>Loja</th><th>SKU - Descrição</th><th class="n">Preço Promocional</th><th class="n">Custo</th><th class="n">Diferença</th><th class="n">Estoque</th><th class="n">Exposição</th></tr></thead><tbody>${corpo}</tbody>`
-          + `<tfoot><tr><td colspan="7">Total (${linhas.length} loja-itens)</td><td class="n">${moeda(exposicaoTotal)}</td></tr></tfoot></table></div>`
+        ? `<div class="tablewrap"><table><thead><tr><th class="n">#</th><th>Loja</th><th>SKU - Descrição</th><th class="n">Preço de Venda</th><th class="n">Preço Promocional</th><th class="n">Custo</th><th class="n">Diferença</th><th class="n">Estoque</th><th class="n">Exposição</th></tr></thead><tbody>${corpo}</tbody>`
+          + `<tfoot><tr><td colspan="8">Total (${linhas.length} loja-itens)</td><td class="n">${moeda(exposicaoTotal)}</td></tr></tfoot></table></div>`
         : '<p>Nenhum item abaixo do custo.</p>')
       + `</div></body></html>`;
     botao.textContent = 'Publicando…';
@@ -1025,8 +1193,20 @@ async function gerarRupturas() {
         <div class="sub" id="selecionado" style="margin-top:8px"></div>
 
         <div class="grade grade-2" style="margin-top:12px">
-          <label class="campo"><span>Preço de venda (R$)</span>
-            <input id="preco" type="number" step="0.01" value="0"></label>
+          <label class="campo"><span>Preço de Venda (R$)</span>
+            <input id="preco-venda" type="number" step="0.01" min="0"></label>
+          <label class="campo"><span>Preço Promocional (R$)</span>
+            <input id="preco-promocional" type="number" step="0.01" min="0"></label>
+          <label class="campo"><span>Grupo</span>
+            <input id="grupo"></label>
+          <label class="campo"><span>Tipo de Oferta</span>
+            <input id="tipo-oferta" value="${ui.esc(encarte.tipo_oferta || '')}"></label>
+          <label class="campo"><span>Mín. CPF</span>
+            <input id="min-cpf" type="number" step="1" min="0"></label>
+          <label class="campo"><span>Máx. CPF</span>
+            <input id="max-cpf" type="number" step="1" min="0"></label>
+          <label class="campo"><span>Ativa</span>
+            <input id="ativa" type="checkbox" checked></label>
         </div>
 
         <div class="grade grade-2" style="margin-top:6px">
@@ -1110,9 +1290,13 @@ async function gerarRupturas() {
           const campo = corpo.querySelector(`#estoque-${c.id}`);
           estoques[c.id] = campo ? Number(campo.value) || 0 : 0;
         }
-        const preco = Number(corpo.querySelector('#preco').value) || 0;
-
-        await criar('encarte_itens', {
+        const numeroOuNulo = (id) => {
+          const v = corpo.querySelector(id).value;
+          return v === '' ? null : Number(v);
+        };
+        const precoVenda = numeroOuNulo('#preco-venda');
+        const precoPromocional = numeroOuNulo('#preco-promocional');
+        const base = {
           encarte_id: encarte.id,
           produto_id: escolhido.id,
           sku: escolhido.sku,
@@ -1120,8 +1304,18 @@ async function gerarRupturas() {
           descricao: escolhido.descricao || null,
           unidade: escolhido.unidade || null,
           estoques,
-          preco_venda: preco,
-        });
+        };
+
+        await criarItemComFallback({
+          ...base,
+          preco_venda: precoVenda,
+          preco_promocional: precoPromocional,
+          grupo: corpo.querySelector('#grupo').value.trim() || null,
+          tipo_oferta: corpo.querySelector('#tipo-oferta').value.trim() || null,
+          min_cpf: numeroOuNulo('#min-cpf'),
+          max_cpf: numeroOuNulo('#max-cpf'),
+          ativa: corpo.querySelector('#ativa').checked,
+        }, { ...base, preco_venda: precoPromocional ?? 0 });
         fechar();
         ui.toast('Produto adicionado ao encarte.');
         await carregarItens();
@@ -1170,9 +1364,12 @@ async function gerarRupturas() {
                     color:#374151;border-bottom:1px solid #e5e7eb">SKU</th>
                 <th style="padding:8px 12px;text-align:left;font-weight:600;
                     color:#374151;border-bottom:1px solid #e5e7eb">PREÇO DE VENDA</th>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">PREÇO PROMOCIONAL</th>
                 ${cabecalhosLojas}
               </tr>
               <tr>
+                <th style="padding:6px 12px"></th>
                 <th style="padding:6px 12px"></th>
                 <th style="padding:6px 12px"></th>
                 ${subLojas}
@@ -1185,7 +1382,13 @@ async function gerarRupturas() {
               o sistema identifica pelo nome.</p>
             <ul style="margin:0;padding-left:18px">
               <li><strong>SKU</strong> — código do produto (obrigatório)</li>
-              <li><strong>PREÇO DE VENDA</strong> — valor em reais (ex.: 12,90)</li>
+              <li><strong>PREÇO DE VENDA</strong> — Preço 1 do Mercafacil, em reais (ex.: 12,90)</li>
+              <li><strong>PREÇO PROMOCIONAL</strong> — Preço 2 do Mercafacil, em reais</li>
+              <li>Arquivo antigo com <strong>uma coluna de preço só</strong> continua
+                valendo: ela entra como <strong>Preço Promocional</strong></li>
+              <li>Colunas opcionais: <strong>GRUPO</strong>, <strong>MÍN. CPF</strong>,
+                <strong>MÁX. CPF</strong>, <strong>ATIVA</strong> (Sim/Não) e
+                <strong>TIPO DE OFERTA</strong></li>
               <li><strong>LOJA 01 … LOJA 04</strong> — estoque de cada estabelecimento</li>
               <li>Formatos aceitos: <strong>.xlsx</strong>, <strong>.csv</strong> ou
                 <strong>.tsv</strong></li>
@@ -1210,9 +1413,12 @@ async function gerarRupturas() {
                     color:#374151;border-bottom:1px solid #e5e7eb">UN.</th>
                 <th style="padding:8px 12px;text-align:left;font-weight:600;
                     color:#374151;border-bottom:1px solid #e5e7eb">PREÇO DE VENDA</th>
+                <th style="padding:8px 12px;text-align:left;font-weight:600;
+                    color:#374151;border-bottom:1px solid #e5e7eb">PREÇO PROMOCIONAL</th>
                 ${cabecalhosLojas}
               </tr>
               <tr>
+                <th style="padding:6px 12px"></th>
                 <th style="padding:6px 12px"></th>
                 <th style="padding:6px 12px"></th>
                 <th style="padding:6px 12px"></th>
@@ -1231,7 +1437,9 @@ async function gerarRupturas() {
               <li><strong>EAN</strong> — código de barras (se vazio, usa o SKU)</li>
               <li><strong>DESCRIÇÃO</strong> — nome do produto</li>
               <li><strong>UN.</strong> — unidade de venda (UN, KG, CX…)</li>
-              <li><strong>PREÇO DE VENDA</strong> — valor em reais (ex.: 12,90)</li>
+              <li><strong>PREÇO DE VENDA</strong> — Preço 1 do Mercafacil, em reais (ex.: 12,90)</li>
+              <li><strong>PREÇO PROMOCIONAL</strong> — Preço 2 do Mercafacil, em reais;
+                arquivo antigo com uma coluna de preço só entra como promocional</li>
               <li><strong>LOJA 01 … LOJA 04</strong> — estoque de cada estabelecimento</li>
               <li>Formatos aceitos: <strong>.xlsx</strong>, <strong>.csv</strong> ou
                 <strong>.tsv</strong></li>
@@ -1288,7 +1496,12 @@ async function gerarRupturas() {
       const indiceEan = indiceDe(['EAN']);
       const indiceDescricao = indiceDe(['DESCRIÇÃO', 'DESCRICAO']);
       const indiceUnidade = indiceDe(['UN.', 'UN', 'UNIDADE']);
-      const indicePreco = indiceDe(['PREÇO', 'PRECO']);
+      const precosIdx = indicesPrecos(cabecalho);
+      const indiceGrupo = indiceDe(['GRUPO']);
+      const indiceMinCpf = indiceDe(['MÍN. CPF', 'MIN. CPF', 'MIN CPF', 'MÍN CPF']);
+      const indiceMaxCpf = indiceDe(['MÁX. CPF', 'MAX. CPF', 'MAX CPF', 'MÁX CPF']);
+      const indiceAtiva = cabecalho.findIndex((h) => h === 'ATIVA');
+      const indiceTipoOferta = indiceDe(['TIPO DE OFERTA', 'TIPO OFERTA']);
 
       const mapaColunas = colunas.map((c) => {
         let indice = cabecalho.findIndex((h) => h === (c.nome || '').toUpperCase());
@@ -1311,10 +1524,27 @@ async function gerarRupturas() {
           if (mapaColunas[i] >= 0) estoques[c.id] = numero(linha[mapaColunas[i]]);
         });
 
+        const textoColuna = (indice) => (indice >= 0
+          ? String(linha[indice] || '').trim() : '');
+        const numeroColuna = (indice) => (indice >= 0
+          && String(linha[indice] ?? '').trim() !== '' ? numero(linha[indice]) : null);
+        const ativaTexto = textoColuna(indiceAtiva).toLowerCase();
         registros.push({
           sku,
           estoques,
-          preco: indicePreco >= 0 ? numero(linha[indicePreco]) : null,
+          precoVenda: numeroColuna(precosIdx.venda),
+          precoPromocional: numeroColuna(precosIdx.promo),
+          grupo: textoColuna(indiceGrupo) || null,
+          minCpf: numeroColuna(indiceMinCpf),
+          maxCpf: numeroColuna(indiceMaxCpf),
+          ativa: indiceAtiva < 0 || ativaTexto === '' ? null
+            : !['não', 'nao', 'n', 'false', '0', 'inativa'].includes(ativaTexto),
+          tipoOferta: textoColuna(indiceTipoOferta) || null,
+          temGrupo: indiceGrupo >= 0,
+          temMinCpf: indiceMinCpf >= 0,
+          temMaxCpf: indiceMaxCpf >= 0,
+          temAtiva: indiceAtiva >= 0,
+          temTipoOferta: indiceTipoOferta >= 0,
           ean: indiceEan >= 0 ? String(linha[indiceEan] || '').trim() : '',
           descricao: indiceDescricao >= 0 ? String(linha[indiceDescricao] || '').trim() : '',
           unidade: indiceUnidade >= 0 ? String(linha[indiceUnidade] || '').trim() : '',
@@ -1397,9 +1627,15 @@ async function gerarRupturas() {
         const existente = atuais.get(r.sku);
         if (existente) {
           alterados.push({
-            ...existente,
+            id: existente.id,
             estoques: { ...existente.estoques, ...r.estoques },
-            ...(r.preco !== null ? { preco_venda: r.preco } : {}),
+            precoVenda: r.precoVenda,
+            precoPromocional: r.precoPromocional,
+            grupo: r.grupo, minCpf: r.minCpf, maxCpf: r.maxCpf,
+            ativa: r.ativa, tipoOferta: r.tipoOferta,
+            temGrupo: r.temGrupo, temMinCpf: r.temMinCpf,
+            temMaxCpf: r.temMaxCpf, temAtiva: r.temAtiva,
+            temTipoOferta: r.temTipoOferta,
           });
         } else {
           novos.push({
@@ -1410,23 +1646,66 @@ async function gerarRupturas() {
             descricao: produto.descricao || r.descricao || null,
             unidade: produto.unidade || r.unidade || null,
             estoques: r.estoques,
-            preco_venda: r.preco !== null ? r.preco : null,
+            preco_venda: r.precoVenda,
+            preco_promocional: r.precoPromocional,
+            grupo: r.grupo,
+            min_cpf: r.minCpf,
+            max_cpf: r.maxCpf,
+            ativa: r.ativa ?? true,
+            tipo_oferta: r.tipoOferta,
           });
         }
       }
 
+      let semSql = false;
+      const semCamposNovos = (item) => {
+        const copia = { ...item, preco_venda: item.preco_promocional ?? 0 };
+        delete copia.preco_promocional;
+        delete copia.grupo;
+        delete copia.min_cpf;
+        delete copia.max_cpf;
+        delete copia.ativa;
+        delete copia.tipo_oferta;
+        return copia;
+      };
+
       for (let i = 0; i < novos.length; i += 100) {
-        const { error } = await sb.from('encarte_itens').insert(novos.slice(i, i + 100));
+        const lote = novos.slice(i, i + 100);
+        let { error } = await sb.from('encarte_itens').insert(lote);
+        if (error && erroColunaInexistente(error)) {
+          semSql = true;
+          ({ error } = await sb.from('encarte_itens')
+            .insert(lote.map(semCamposNovos)));
+        }
         if (error) throw new Error(error.message);
       }
 
       for (const item of alterados) {
         const campos = { estoques: item.estoques };
-        if (item.preco_venda !== undefined) campos.preco_venda = item.preco_venda;
-        const { error } = await sb.from('encarte_itens')
+        if (item.precoVenda !== null) campos.preco_venda = item.precoVenda;
+        if (item.precoPromocional !== null) {
+          campos.preco_promocional = item.precoPromocional;
+        }
+        if (item.temGrupo) campos.grupo = item.grupo;
+        if (item.temMinCpf) campos.min_cpf = item.minCpf;
+        if (item.temMaxCpf) campos.max_cpf = item.maxCpf;
+        if (item.temAtiva && item.ativa !== null) campos.ativa = item.ativa;
+        if (item.temTipoOferta) campos.tipo_oferta = item.tipoOferta;
+        let { error } = await sb.from('encarte_itens')
           .update(campos).eq('id', item.id);
+        if (error && erroColunaInexistente(error)) {
+          semSql = true;
+          const fallback = { estoques: item.estoques };
+          if (item.precoPromocional !== null) {
+            fallback.preco_venda = item.precoPromocional;
+          }
+          ({ error } = await sb.from('encarte_itens')
+            .update(fallback).eq('id', item.id));
+        }
         if (error) throw new Error(error.message);
       }
+
+      if (semSql) ui.toast(AVISO_SQL_ITEM, 'erro');
 
       ui.toast(`${novos.length} novo(s) + ${alterados.length} atualizado(s)`
         + (criados ? ` · ${criados} produto(s) cadastrado(s)` : '')
