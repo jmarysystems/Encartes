@@ -1,7 +1,7 @@
 // Detalhe do encarte: produtos com estoque por loja, filtros, importação e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261221a';
-import * as ui from '../ui.js?v=20261221a';
-import { statusDoEncarte } from './encartes.js?v=20261221a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261221b';
+import * as ui from '../ui.js?v=20261221b';
+import { statusDoEncarte } from './encartes.js?v=20261221b';
 
 const separar = (loja) => {
   const nome = loja.nome || '';
@@ -117,7 +117,8 @@ export async function render(raiz, ctx, encarteId) {
   const colunas = lojas.map((l) => ({ ...l, ...separar(l) }));
 
   let itens = [];
-  const ativos = new Map();   // produto_id -> ativo
+  const ativos = new Map();
+  const imagens = new Map();   // produto_id -> url da foto
   let termo = '';
   let campo = 'todos';
   let situacao = 'todos';
@@ -215,11 +216,19 @@ export async function render(raiz, ctx, encarteId) {
     });
 
     ativos.clear();
-    const ids = itens.map((i) => i.produto_id).filter(Boolean);
+    imagens.clear();
+    const ids = [...new Set(itens.map((i) => i.produto_id).filter(Boolean))];
     for (let i = 0; i < ids.length; i += 200) {
-      const { data } = await sb.from('produtos')
-        .select('id, ativo').in('id', ids.slice(i, i + 200));
+      const lote = ids.slice(i, i + 200);
+      const [{ data }, { data: fotos }] = await Promise.all([
+        sb.from('produtos').select('id, ativo').in('id', lote),
+        sb.from('produto_imagens').select('produto_id, url, ordem')
+          .in('produto_id', lote).order('ordem'),
+      ]);
       for (const p of data || []) ativos.set(p.id, p.ativo !== false);
+      for (const f of fotos || []) {
+        if (f.url && !imagens.has(f.produto_id)) imagens.set(f.produto_id, f.url);
+      }
     }
   }
 
@@ -291,6 +300,7 @@ export async function render(raiz, ctx, encarteId) {
       <div class="tabela-rolagem"><table>
         <thead>
           <tr>
+            <th rowspan="2">Foto</th>
             <th rowspan="2">SKU</th>
             <th rowspan="2">EAN</th>
             <th rowspan="2">Descrição</th>
@@ -316,7 +326,13 @@ export async function render(raiz, ctx, encarteId) {
               ? `<button type="button" class="botao-pequeno"
                    data-preco="${ui.esc(i.id)}">${moedaOuTraco(valor)}</button>`
               : moedaOuTraco(valor));
+            const foto = imagens.get(i.produto_id);
             return `<tr>
+              <td class="foto">${foto
+                ? `<img src="${ui.esc(foto)}" alt="${ui.esc(i.descricao || '')}"
+                     loading="lazy" referrerpolicy="no-referrer"
+                     onerror="this.replaceWith(document.createTextNode('—'))">`
+                : '—'}</td>
               <td class="mono">${ui.esc(i.sku)}</td>
               <td class="mono">${ui.esc(i.ean || '—')}</td>
               <td>${ui.esc(i.descricao || '')}</td>
@@ -342,7 +358,7 @@ export async function render(raiz, ctx, encarteId) {
           }).join('')}
         </tbody>
         <tfoot><tr>
-          <th colspan="${6 + extras}" class="num">Total (${lista.length} itens)</th>
+          <th colspan="${7 + extras}" class="num">Total (${lista.length} itens)</th>
           ${totais.map((v) => `<th class="num">${ui.num(v, 3)}</th>`).join('')}
           <th class="num">${ui.num(totalGeral, 3)}</th>
           <th></th>
@@ -531,7 +547,11 @@ export async function render(raiz, ctx, encarteId) {
         const total = estoques.reduce((s, v) => s + v, 0);
         const status = statusDe(estoques);
         const precos = precosDoItem(i);
+        const foto = imagens.get(i.produto_id);
         return `<tr>
+          <td class="foto">${foto
+            ? `<img src="${escTexto(foto)}" alt="" referrerpolicy="no-referrer">`
+            : '—'}</td>
           <td class="mono">${i.sku}</td>
           <td class="mono">${i.ean || ''}</td>
           <td>${i.descricao || ''}</td>
@@ -571,6 +591,7 @@ export async function render(raiz, ctx, encarteId) {
   th .sub{color:#c7d2fe;font-size:7.5px}
   td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   td.mono{font-family:ui-monospace,Consolas,monospace}
+  td.foto{text-align:center} td.foto img{width:34px;height:34px;object-fit:contain}
   td.zero{color:#b3261e;font-weight:700;background:#fdecea}
   td.baixo{color:#b45309;font-weight:700;background:#fef3c7}
   td.forte{font-weight:700;background:#f3f4f6}
@@ -618,7 +639,7 @@ export async function render(raiz, ctx, encarteId) {
   <h2>Produtos do encarte e estoque por loja</h2>
   <table>
     <thead><tr>
-      <th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
+      <th>Foto</th><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
       <th class="num">Preço de Venda</th><th class="num">Preço Promocional</th>
       ${colunas.map((c) => `<th class="num">${c.codigo}<br><span class="sub">${
         c.cidade}</span></th>`).join('')}
@@ -626,7 +647,7 @@ export async function render(raiz, ctx, encarteId) {
     </tr></thead>
     <tbody>${linhas}</tbody>
     <tfoot><tr class="subtotal">
-      <td colspan="6">Subtotal por estabelecimento (${lista.length} SKUs)</td>
+      <td colspan="7">Subtotal por estabelecimento (${lista.length} SKUs)</td>
       ${totaisLoja.map((v) => `<td class="num">${moedaNumero(v)}</td>`).join('')}
       <td class="num">${moedaNumero(volume)}</td><td></td>
     </tr></tfoot>
