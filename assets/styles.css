@@ -428,3 +428,6 @@ input[type="checkbox"], input[type="radio"] { width: auto; }
 .lista-usuarios .doc { color: var(--texto-suave); font-size: .8rem; }
 .duas-colunas { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
 @media (max-width: 860px) { .duas-colunas { grid-template-columns: 1fr; } }
+
+td.foto{width:58px;text-align:center}
+td.foto img{width:46px;height:46px;object-fit:contain;border-radius:6px;border:1px solid var(--borda);background:#fff}
