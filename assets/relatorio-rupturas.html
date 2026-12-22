@@ -49,16 +49,16 @@ header{background:var(--navy)}
 .big{font-weight:700;color:#0b2a6f;font-size:15px}.ng{color:#c8101a;font-weight:700}.zr{color:#9a5b00;font-weight:700}.ok{color:#14803c;font-weight:600}
 
 #t-resumo{background:#0d1030;border-radius:14px;padding:16px;color:#1d2433}
-.ph{display:grid;grid-template-columns:260px 1fr;gap:14px;margin-bottom:14px}
+.ph{display:grid;grid-template-columns:3fr 2fr;gap:14px;margin-bottom:14px}
 .pt{color:#fff;font-size:24px;line-height:1.2}.pt b{display:block;color:#ffe135;font-size:36px}.pt small{font-size:14px;font-weight:700}
-.pf{background:#b3121b;border-radius:16px;padding:12px 16px;display:flex;gap:20px;flex-wrap:wrap;color:#fff;margin-bottom:12px}.pf label{flex:1;min-width:180px}.pf select{display:block;width:100%;margin-top:4px;padding:7px;border:0;border-radius:4px;background:#1f5fe0;color:#fff;font:inherit}
-.pk{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.pk div{background:linear-gradient(#d3161f,#a50e15);border-radius:12px;color:#fff;text-align:center;padding:12px;font-weight:700}.pk b{display:block;font-size:28px;font-weight:400}
-.pg{display:grid;gap:12px;margin-bottom:12px;grid-template-columns:1fr 1fr 2.6fr}.pg.b{grid-template-columns:2fr 2.8fr;margin:0}
+.pf{background:#b3121b;border-radius:16px;padding:12px 16px;display:flex;gap:20px;flex-wrap:wrap;align-content:center;color:#fff}.pf label{flex:1;min-width:180px}.pf select{display:block;width:100%;margin-top:4px;padding:7px;border:0;border-radius:4px;background:#1f5fe0;color:#fff;font:inherit}
+.pk{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.pk div{background:linear-gradient(#d3161f,#a50e15);border-radius:12px;color:#fff;text-align:center;padding:8px;font-weight:700;font-size:11px}.pk b{display:block;font-size:28px;font-weight:400}
+.pg{display:grid;gap:12px;margin-bottom:12px;grid-template-columns:1fr 1fr 2.6fr}.pg.low{grid-template-columns:2fr 2.8fr;margin:0}
 .pn{background:#eef1f7;border-radius:12px;padding:12px;min-width:0}.pn h3{margin:0 0 10px;text-align:center;font-size:18px;text-transform:uppercase}
 .pn .tw{max-height:330px;background:transparent;border:0}.pn th{background:#eef1f7;color:#1d2433}.pn .ring{margin:auto}.pn .ring div{background:#eef1f7}
 .pn tr[data-lj]{cursor:pointer}.sim{background:#22c02c;font-weight:700}.nao{background:#c4162b;color:#fff;font-weight:700}
 .cols{display:flex;gap:10px;align-items:flex-end;height:150px;margin-top:14px}.cols div{flex:1;min-width:0;text-align:center;font-size:10.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.cols i{display:block;background:#e11d2e;margin:3px 0}
-@media(max-width:900px){.ph,.pg,.pg.b{grid-template-columns:1fr}}
+@media(max-width:900px){.ph,.pg,.pg.low{grid-template-columns:1fr}}
 </style></head><body>
 <header><h1>Transferências entre Lojas e Rupturas – Claeck Supermercado</h1>
 <p>Relatório 219 (estoque atual e vendas por mês) · vendas de 01/01 a 30/11/2026 · estoque em 01/12/2026 · Lojas 1 a 4</p></header>
@@ -236,13 +236,12 @@ build.resumo=()=>{
     const gp={};sel.forEach(r=>(gp[r.c]??={c:r.c,d:r.d,a:[]}).a.push(r));
     const total=soma(sel,'need'),prods=Object.values(gp).map(p=>({...p,need:soma(p.a,'need'),got:soma(p.a,'got'),saldo:soma(p.a,'saldo')})).sort((a,b)=>b.need-a.need).slice(0,100);
     const opt=(v,x,l)=>`<option value="${x}" ${v==x?'selected':''}>${l}</option>`;
-    t.innerHTML=`<div class="ph"><div class="pt">Painel de Transferências<b>Total</b><small>Claeck Supermercados</small></div><div>
-    <div class="pf"><label>Loja<select data-f="lj">${opt(lj,'','Todas')}${L.map(s=>opt(lj,s,`${LJ(s)} - ${NOMES[s]}`)).join('')}</select></label><label>Marca<select data-f="mc">${opt(mc,'','Todas')}${marcasT.map(m=>opt(mc,m,m)).join('')}</select></label></div>
-    <div class="pk"><div>ITENS EM RISCO<b>${f(sel.length,0)}</b></div><div>COBERTOS POR TRANSFERÊNCIA<b>${f(ok,0)}</b></div><div>PRECISA COMPRAR<b>${f(sel.length-ok,0)}</b></div></div></div></div>
+    t.innerHTML=`<div class="ph"><div class="pf"><label>Loja<select data-f="lj">${opt(lj,'','Todas')}${L.map(s=>opt(lj,s,`${LJ(s)} - ${NOMES[s]}`)).join('')}</select></label><label>Marca<select data-f="mc">${opt(mc,'','Todas')}${marcasT.map(m=>opt(mc,m,m)).join('')}</select></label></div>
+    <div class="pk"><div>ITENS EM RISCO<b>${f(sel.length,0)}</b></div><div>COBERTOS POR TRANSFERÊNCIA<b>${f(ok,0)}</b></div><div>PRECISA COMPRAR<b>${f(sel.length-ok,0)}</b></div></div></div>
     <div class="pg"><div class="pn"><h3>Part% por loja</h3><div class="ring" style="background:conic-gradient(${sel.length?pizza:'#ccc 0 100%'})"></div><div class="lg">${L.map(s=>`<span><i style="background:${COR[s-1]}"></i> ${LJ(s)} ${perc(sel.filter(r=>r.s==s).length,sel.length)}</span> `).join('')}</div></div>
     <div class="pn"><h3>Cobertura da rede</h3><div class="ring" style="background:conic-gradient(#22c02c 0 ${ef}%,#e11d2e 0)"><div><b>${f(ef)}%</b></div></div></div>
     <div class="pn"><h3>Ruptura por loja</h3><div class="tw"><table>${head('Loja')}${L.filter(s=>!lj||s==lj).map(s=>linha(`${LJ(s)} - ${NOMES[s]}`,base.filter(r=>r.s==s),`data-lj="${s}"`)).join('')}${linha('<b>Total</b>',sel)}</table></div></div></div>
-    <div class="pg b"><div class="pn"><h3>Ruptura por marca</h3><div class="tw"><table>${head('Marca')}${mar.map(([m,a])=>linha(m,a)).join('')}</table></div><div class="cols">${mar.slice(0,6).map(([m,a])=>`<div title="${m}">${a.length}<i style="height:${a.length/mx*110}px"></i>${m}</div>`).join('')}</div></div>
+    <div class="pg low"><div class="pn"><h3>Ruptura por marca</h3><div class="tw"><table>${head('Marca')}${mar.map(([m,a])=>linha(m,a)).join('')}</table></div><div class="cols">${mar.slice(0,6).map(([m,a])=>`<div title="${m}">${a.length}<i style="height:${a.length/mx*110}px"></i>${m}</div>`).join('')}</div></div>
     <div class="pn"><h3>Ruptura por produto</h3><div class="tw" style="max-height:520px"><table><tr><th>Cód. e descrição</th><th class="n">Necessário 30d</th><th class="n">Vem por transf.</th><th class="n">Falta comprar</th><th class="n">% part.</th></tr>${prods.map(p=>`<tr><td>${p.c} - ${p.d}</td><td class="n">${f(p.need)}</td><td class="n">${f(p.got)}</td><td class="n">${f(p.saldo)}</td><td class="n">${f(pct(p.need,total),2)}%</td></tr>`).join('')}</table></div></div></div>`;
   }
   t.onchange=e=>{if(e.target.dataset.f=='lj')lj=e.target.value;else mc=e.target.value;tela()};
