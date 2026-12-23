@@ -1,5 +1,5 @@
 // Shell: login, layout e rota única.
-import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261221b';
+import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261223j';
 import { SISTEMA } from './config.js?v=20261221b';
 import * as encartes from './views/encartes.js?v=20261221b';
 import * as encarte from './views/encarte.js?v=20261221b';
