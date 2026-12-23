@@ -489,61 +489,31 @@ export async function render(raiz, ctx, encarteId) {
   }
 
   // ---------------------------------------------------------------- imprimir
-  // Formata quantidade respeitando a unidade (UN inteiro, KG com 3 casas)
-  function formatarQtd(valor, unidade = '') {
-    const n = Number(valor) || 0;
-    const isFracionado = String(unidade).trim().toUpperCase() === 'KG';
-    return n.toLocaleString('pt-BR', {
-      minimumFractionDigits: isFracionado ? 3 : 0,
-      maximumFractionDigits: isFracionado ? 3 : 0,
-    });
-  }
-
-  // Formata totais gerais (arredonda se for inteiro, senão 2 casas)
-  function formatarTotal(valor) {
-    const n = Number(valor) || 0;
-    const temDecimal = !Number.isInteger(n);
-    return n.toLocaleString('pt-BR', {
-      minimumFractionDigits: temDecimal ? 3 : 0,
-      maximumFractionDigits: temDecimal ? 3 : 0,
-    });
-  }
-
   function statusDe(estoques) {
-    let total = 0;
-    let maior = -Infinity;
-    let indiceMaior = 0;
-    const negativos = [];
     const zeros = [];
     const baixos = [];
+    let total = 0;
+    let maior = 0;
+    let indiceMaior = 0;
 
     estoques.forEach((v, i) => {
       total += v;
-      if (v < 0) negativos.push(i);
-      else if (v === 0) zeros.push(i);
+      if (v === 0) zeros.push(i);
       else if (v <= 15) baixos.push(i);
       if (v > maior) { maior = v; indiceMaior = i; }
     });
 
     const rot = (i) => `L${String(i + 1).padStart(2, '0')}`;
 
-    if (negativos.length) {
-      const partes = [`Negativo ${negativos.map(rot).join(' / ')}`];
-      if (zeros.length) partes.push(`Ruptura ${zeros.map(rot).join(' / ')}`);
-      return { texto: partes.join(' · '), cor: 'roxo' };
-    }
     if (zeros.length) {
-      const partes = [`Ruptura ${zeros.map(rot).join(' / ')}`];
-      if (baixos.length) partes.push(`Baixo ${baixos.map(rot).join(' / ')}`);
-      return { texto: partes.join(' · '), cor: 'vermelho' };
+      return { texto: `Ruptura ${zeros.map(rot).join(' / ')}`
+        + (baixos.length ? ` / Baixo ${baixos.map(rot).join('-')}` : ''), cor: 'vermelho' };
     }
-    if (baixos.length) {
-      return { texto: `Repor ${baixos.map(rot).join(' / ')}`, cor: 'laranja' };
-    }
+    if (baixos.length) return { texto: `Repor ${baixos.map(rot).join(' / ')}`, cor: 'laranja' };
     if (total > 0 && maior / total >= 0.6) {
       return { texto: `Concentrado na ${rot(indiceMaior)}`, cor: 'amarelo' };
     }
-    if (maior >= 8000) return { texto: 'Alto Volume', cor: 'verde' };
+    if (maior >= 8000) return { texto: 'Maior Volume da Rede', cor: 'verde' };
     return { texto: 'Abastecimento Normal', cor: 'verde' };
   }
 
@@ -559,27 +529,18 @@ export async function render(raiz, ctx, encarteId) {
       const totaisLoja = colunas.map((c) => lista.reduce(
         (s, i) => s + (Number(i.estoques?.[c.id]) || 0), 0));
       const volume = totaisLoja.reduce((s, v) => s + v, 0);
-      const maxLoja = Math.max(...totaisLoja, 0);
-      const indiceMaior = totaisLoja.indexOf(maxLoja);
-      const participacao = volume > 0 ? (maxLoja / volume) * 100 : 0;
+      const indiceMaior = totaisLoja.indexOf(Math.max(...totaisLoja));
+      const participacao = volume ? (totaisLoja[indiceMaior] / volume) * 100 : 0;
 
-      const rupturas = new Set();
-      const negativos = new Set();
-      const baixos = new Set();
-
+      const rupturas = [];
+      const baixos = [];
       for (const i of lista) {
-        if (!i.estoques) continue;
-        colunas.forEach((c) => {
+        i.estoques && colunas.forEach((c, idx) => {
           const v = Number(i.estoques[c.id]) || 0;
-          const chave = `${i.sku} (${c.codigo})`;
-          if (v < 0) negativos.add(chave);
-          else if (v === 0) rupturas.add(chave);
-          else if (v <= 15) baixos.add(chave);
+          if (v === 0) rupturas.push(`${i.sku} (${c.codigo})`);
+          else if (v <= 15) baixos.push(i.sku);
         });
       }
-
-      const listaNegativos = [...negativos];
-      const listaRupturas = [...rupturas];
 
       const linhas = lista.map((i) => {
         const estoques = colunas.map((c) => Number(i.estoques?.[c.id]) || 0);
@@ -587,277 +548,119 @@ export async function render(raiz, ctx, encarteId) {
         const status = statusDe(estoques);
         const precos = precosDoItem(i);
         const foto = imagens.get(i.produto_id);
-
-        const temDesconto = precos.precoVenda > 0
-          && precos.precoPromocional > 0
-          && precos.precoPromocional < precos.precoVenda;
-        const pctDesconto = temDesconto
-          ? Math.round(((precos.precoVenda - precos.precoPromocional) / precos.precoVenda) * 100)
-          : 0;
-
         return `<tr>
           <td class="foto">${foto
             ? `<img src="${escTexto(foto)}" alt="" referrerpolicy="no-referrer">`
-            : '<span class="sem-foto">—</span>'}</td>
-          <td class="mono">${escTexto(i.sku)}</td>
-          <td class="mono muted">${escTexto(i.ean || '—')}</td>
-          <td class="desc">${escTexto(i.descricao || '')}</td>
-          <td class="center"><span class="un">${escTexto(i.unidade || '')}</span></td>
-          <td class="num muted">${moedaOuTraco(precos.precoVenda)}</td>
-          <td class="num promo">
-            ${moedaOuTraco(precos.precoPromocional)}
-            ${temDesconto ? `<span class="badge-desc">-${pctDesconto}%</span>` : ''}
-          </td>
-          ${estoques.map((v) => {
-            const cls = v < 0 ? 'negativo' : v === 0 ? 'zero' : v <= 15 ? 'baixo' : '';
-            return `<td class="num ${cls}">${formatarQtd(v, i.unidade)}</td>`;
-          }).join('')}
-          <td class="num forte">${formatarQtd(total, i.unidade)}</td>
-          <td class="status-col"><span class="tag ${status.cor}">${escTexto(status.texto)}</span></td>
+            : '—'}</td>
+          <td class="mono">${i.sku}</td>
+          <td class="mono">${i.ean || ''}</td>
+          <td>${i.descricao || ''}</td>
+          <td>${i.unidade || ''}</td>
+          <td class="num">${moedaOuTraco(precos.precoVenda)}</td>
+          <td class="num">${moedaOuTraco(precos.precoPromocional)}</td>
+          ${estoques.map((v) => `<td class="num ${
+            v === 0 ? 'zero' : v <= 15 ? 'baixo' : ''}">${moedaNumero(v)}</td>`).join('')}
+          <td class="num forte">${moedaNumero(total)}</td>
+          <td><span class="tag ${status.cor}">${status.texto}</span></td>
         </tr>`;
       }).join('');
 
       const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
-<title>Relatório do Encarte — ${escTexto(encarte.nome)}</title>
+<title>Relatório do Encarte — ${encarte.nome}</title>
 <style>
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    padding: 20px 24px;
-    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-    color: #111827;
-    font-size: 10.5px;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-
-  .topo {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    border-bottom: 2px solid #0f2744;
-    padding-bottom: 10px;
-    margin-bottom: 14px;
-  }
-  h1 { font-size: 19px; margin: 0 0 3px; color: #0f2744; letter-spacing: -0.2px; }
-  .sub { color: #4b5563; font-size: 9.5px; }
-  .topo .direita { text-align: right; font-size: 9.5px; color: #374151; line-height: 1.5; }
-
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 10px;
-    margin-bottom: 16px;
-  }
-  .card {
-    border: 1px solid #e5e7eb;
-    border-top: 3px solid #9ca3af;
-    border-radius: 6px;
-    padding: 8px 10px;
-    background: #fff;
-  }
-  .card.azul { border-top-color: #1d4ed8; }
-  .card.verde { border-top-color: #15803d; }
-  .card.roxo { border-top-color: #7e22ce; }
-  .card.vermelho { border-top-color: #b3261e; }
-  .card.laranja { border-top-color: #c2410c; }
-  .card .rot { font-size: 8px; letter-spacing: .5px; color: #6b7280; text-transform: uppercase; font-weight: 600; }
-  .card .val { font-size: 16px; font-weight: 700; margin: 3px 0 2px; color: #0f2744; }
-  .card .obs { font-size: 8px; color: #6b7280; line-height: 1.3; }
-
-  .secao-titulo {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin: 0 0 6px;
-  }
-  h2 { font-size: 10.5px; margin: 0; color: #0f2744; text-transform: uppercase; letter-spacing: .5px; }
-  .legenda { font-size: 8.5px; color: #4b5563; display: flex; gap: 10px; }
-  .legenda span { display: inline-flex; align-items: center; gap: 4px; }
-  .dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
-  .dot.roxo { background: #f3e8ff; border: 1px solid #7e22ce; }
-  .dot.vermelho { background: #fdecea; border: 1px solid #b3261e; }
-  .dot.laranja { background: #fef3c7; border: 1px solid #b45309; }
-
-  table { width: 100%; border-collapse: collapse; }
-  thead { display: table-header-group; }
-  tfoot { display: table-row-group; }
-  tr { break-inside: avoid; page-break-inside: avoid; }
-
-  th, td { border: 1px solid #d1d5db; padding: 4px 6px; text-align: left; vertical-align: middle; }
-  th {
-    background: #0f2744;
-    color: #fff;
-    font-size: 8px;
-    text-transform: uppercase;
-    letter-spacing: .4px;
-    font-weight: 600;
-  }
-  th .sub { color: #c7d2fe; font-size: 7px; font-weight: 400; display: block; margin-top: 1px; }
-
-  tbody tr:nth-child(even) td { background: #f9fafb; }
-  tbody tr:nth-child(even) td.negativo { background: #f3e8ff; }
-  tbody tr:nth-child(even) td.zero { background: #fdecea; }
-  tbody tr:nth-child(even) td.baixo { background: #fef3c7; }
-  tbody tr:nth-child(even) td.forte { background: #eef2f6; }
-
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  td.center, th.center { text-align: center; }
-  td.mono { font-family: ui-monospace, Consolas, monospace; font-size: 9.5px; white-space: nowrap; }
-  td.muted { color: #6b7280; }
-  td.desc { font-weight: 500; color: #111827; }
-  td.promo { font-weight: 700; color: #0f2744; }
-  .badge-desc {
-    display: inline-block;
-    margin-left: 4px;
-    padding: 1px 4px;
-    font-size: 7.5px;
-    font-weight: 700;
-    color: #15803d;
-    background: #dcfce7;
-    border-radius: 3px;
-  }
-  .un {
-    display: inline-block;
-    padding: 1px 4px;
-    font-size: 8px;
-    font-weight: 600;
-    background: #e5e7eb;
-    color: #374151;
-    border-radius: 3px;
-  }
-
-  td.foto { text-align: center; width: 42px; padding: 2px; }
-  td.foto img { width: 32px; height: 32px; object-fit: contain; display: block; margin: 0 auto; }
-  .sem-foto { color: #9ca3af; }
-
-  td.negativo { color: #6b21a8; font-weight: 700; background: #f3e8ff; }
-  td.zero { color: #b3261e; font-weight: 700; background: #fdecea; }
-  td.baixo { color: #b45309; font-weight: 700; background: #fef3c7; }
-  td.forte { font-weight: 700; background: #f3f4f6; }
-
-  td.status-col { white-space: nowrap; }
-  .tag { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 7.5px; font-weight: 600; }
-  .tag.roxo { background: #f3e8ff; color: #6b21a8; }
-  .tag.vermelho { background: #fdecea; color: #b3261e; }
-  .tag.laranja { background: #ffedd5; color: #b45309; }
-  .tag.amarelo { background: #fef9c3; color: #854d0e; }
-  .tag.verde { background: #dcfce7; color: #15803d; }
-
-  tr.subtotal td {
-    background: #e5e7eb !important;
-    font-weight: 700;
-    text-transform: uppercase;
-    font-size: 8.5px;
-    border-top: 2px solid #0f2744;
-  }
-
-  .rodape {
-    margin-top: 10px;
-    padding-top: 6px;
-    border-top: 1px solid #e5e7eb;
-    display: flex;
-    justify-content: space-between;
-    font-size: 8px;
-    color: #6b7280;
-  }
-
-  @page { size: A4 landscape; margin: 9mm; }
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px 26px;font-family:"Segoe UI",Arial,sans-serif;color:#111827;
+       font-size:11px}
+  h1{font-size:20px;margin:0 0 4px;color:#0f2744}
+  .sub{color:#6b7280;font-size:10px;font-weight:400}
+  .topo{display:flex;justify-content:space-between;align-items:flex-start;
+        border-bottom:2px solid #0f2744;padding-bottom:10px;margin-bottom:14px}
+  .topo .direita{text-align:right;font-size:10px;color:#374151;line-height:1.5}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+  .card{border:1px solid #e5e7eb;border-top:3px solid #9ca3af;border-radius:6px;padding:8px 10px}
+  .card.azul{border-top-color:#1d4ed8}.card.verde{border-top-color:#15803d}
+  .card.vermelho{border-top-color:#b3261e}.card.laranja{border-top-color:#c2410c}
+  .card .rot{font-size:8.5px;letter-spacing:.6px;color:#6b7280;text-transform:uppercase}
+  .card .val{font-size:17px;font-weight:700;margin:3px 0 2px;color:#0f2744}
+  .card .obs{font-size:8.5px;color:#6b7280;line-height:1.35}
+  h2{font-size:11px;margin:0 0 8px;color:#0f2744;text-transform:uppercase;letter-spacing:.5px}
+  table{width:100%;border-collapse:collapse}
+  th,td{border:1px solid #d1d5db;padding:4px 6px;text-align:left}
+  th{background:#0f2744;color:#fff;font-size:8.5px;text-transform:uppercase;letter-spacing:.4px}
+  th .sub{color:#c7d2fe;font-size:7.5px}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  td.mono{font-family:ui-monospace,Consolas,monospace}
+  td.foto{text-align:center} td.foto img{width:34px;height:34px;object-fit:contain}
+  td.zero{color:#b3261e;font-weight:700;background:#fdecea}
+  td.baixo{color:#b45309;font-weight:700;background:#fef3c7}
+  td.forte{font-weight:700;background:#f3f4f6}
+  .tag{display:inline-block;padding:2px 6px;border-radius:4px;font-size:8px;font-weight:600}
+  .tag.vermelho{background:#fdecea;color:#b3261e}
+  .tag.laranja{background:#ffedd5;color:#b45309}
+  .tag.amarelo{background:#fef9c3;color:#854d0e}
+  .tag.verde{background:#dcfce7;color:#15803d}
+  tr.subtotal td{background:#e5e7eb;font-weight:700;text-transform:uppercase;font-size:8.5px}
+  .rodape{margin-top:10px;font-size:8.5px;color:#6b7280}
+  @page{size:A4 landscape;margin:10mm}
 </style></head>
 <body>
   <div class="topo">
     <div>
-      <h1>Relatório do Encarte — ${escTexto(encarte.nome)}</h1>
-      <div class="sub">${escTexto(encarte.codigo)} · ${escTexto(ui.dataBR(encarte.data_inicial))} a ${
-        escTexto(ui.dataBR(encarte.data_final))} · ${escTexto(st.texto)}${
+      <h1>Relatório do Encarte — ${encarte.nome}</h1>
+      <div class="sub">${encarte.codigo} · ${ui.dataBR(encarte.data_inicial)} a ${
+        ui.dataBR(encarte.data_final)} · ${escTexto(st.texto)}${
         encarte.descricao ? ` · ${escTexto(encarte.descricao)}` : ''}${
         encarte.canal ? ` · Canal: ${escTexto(encarte.canal)}` : ''}${
         encarte.tipo_oferta ? ` · ${escTexto(encarte.tipo_oferta)}` : ''}${
         termo ? ` · Filtro: “${escTexto(termo)}”` : ''}</div>
     </div>
-    <div class="direita">
-      Emissão: <strong>${new Date().toLocaleDateString('pt-BR')}</strong><br>
-      Base: <strong>${lista.length}</strong> produto(s)
-    </div>
+    <div class="direita">Emissão: <strong>${
+      new Date().toLocaleDateString('pt-BR')}</strong><br>
+      Base: ${lista.length} produtos</div>
   </div>
 
   <div class="cards">
-    <div class="card azul">
-      <div class="rot">Volume total</div>
-      <div class="val">${formatarTotal(volume)}</div>
-      <div class="obs">Distribuído entre ${colunas.length} lojas</div>
-    </div>
-    <div class="card verde">
-      <div class="rot">Maior concentração</div>
-      <div class="val">${escTexto(colunas[indiceMaior]?.codigo || '—')} (${
+    <div class="card azul"><div class="rot">Volume total</div>
+      <div class="val">${moedaNumero(volume)} un.</div>
+      <div class="obs">Distribuído entre ${colunas.length} estabelecimentos</div></div>
+    <div class="card verde"><div class="rot">Maior concentração</div>
+      <div class="val">${colunas[indiceMaior]?.codigo || '—'} (${
         participacao.toFixed(1).replace('.', ',')}%)</div>
-      <div class="obs">${formatarTotal(maxLoja)} un./kg</div>
-    </div>
-    <div class="card roxo">
-      <div class="rot">Saldo negativo</div>
-      <div class="val">${listaNegativos.length} ocorrência(s)</div>
-      <div class="obs">${escTexto(listaNegativos.slice(0, 3).join(' • ') || 'Nenhuma')}</div>
-    </div>
-    <div class="card vermelho">
-      <div class="rot">Ruptura (zero)</div>
-      <div class="val">${listaRupturas.length} ocorrência(s)</div>
-      <div class="obs">${escTexto(listaRupturas.slice(0, 3).join(' • ') || 'Nenhuma')}</div>
-    </div>
-    <div class="card laranja">
-      <div class="rot">Estoque baixo (≤ 15)</div>
-      <div class="val">${baixos.size} ocorrência(s)</div>
-      <div class="obs">Risco de falta</div>
-    </div>
+      <div class="obs">${moedaNumero(totaisLoja[indiceMaior])} un.</div></div>
+    <div class="card vermelho"><div class="rot">Ruptura (zero)</div>
+      <div class="val">${rupturas.length} ocorrência(s)</div>
+      <div class="obs">${rupturas.slice(0, 4).join(' • ') || 'Nenhuma'}</div></div>
+    <div class="card laranja"><div class="rot">Estoque baixo (≤ 15)</div>
+      <div class="val">${baixos.length} ocorrência(s)</div>
+      <div class="obs">Risco de falta</div></div>
   </div>
 
-  <div class="secao-titulo">
-    <h2>Produtos do encarte e estoque por loja</h2>
-    <div class="legenda">
-      <span><i class="dot roxo"></i>Negativo (&lt; 0)</span>
-      <span><i class="dot vermelho"></i>Ruptura (0)</span>
-      <span><i class="dot laranja"></i>Baixo (1 a 15)</span>
-    </div>
-  </div>
-
+  <h2>Produtos do encarte e estoque por loja</h2>
   <table>
     <thead><tr>
-      <th class="center">Foto</th>
-      <th>SKU</th>
-      <th>EAN</th>
-      <th>Descrição</th>
-      <th class="center">Un.</th>
-      <th class="num">Preço Venda</th>
-      <th class="num">Preço Promo</th>
-      ${colunas.map((c) => `<th class="num">${escTexto(c.codigo)}<span class="sub">${
-        escTexto(c.cidade)}</span></th>`).join('')}
-      <th class="num">Total</th>
-      <th>Status</th>
+      <th>Foto</th><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
+      <th class="num">Preço de Venda</th><th class="num">Preço Promocional</th>
+      ${colunas.map((c) => `<th class="num">${c.codigo}<br><span class="sub">${
+        c.cidade}</span></th>`).join('')}
+      <th class="num">Total</th><th>Status</th>
     </tr></thead>
     <tbody>${linhas}</tbody>
     <tfoot><tr class="subtotal">
       <td colspan="7">Subtotal por estabelecimento (${lista.length} SKUs)</td>
-      ${totaisLoja.map((v) => `<td class="num">${formatarTotal(v)}</td>`).join('')}
-      <td class="num">${formatarTotal(volume)}</td>
-      <td></td>
+      ${totaisLoja.map((v) => `<td class="num">${moedaNumero(v)}</td>`).join('')}
+      <td class="num">${moedaNumero(volume)}</td><td></td>
     </tr></tfoot>
   </table>
 
-  <div class="rodape">
-    <span>Sistema Encartes · Relatório de Estoque e Preços</span>
-    <span>Gerado em ${new Date().toLocaleString('pt-BR')}</span>
-  </div>
+  <div class="rodape">Documento gerado pelo sistema Encartes em ${
+    new Date().toLocaleString('pt-BR')}.</div>
 
-  <script>
-    window.addEventListener('load', function () {
-      setTimeout(function () { window.print(); }, 250);
-    });
-  <\/script>
+  <script>window.onload = function () { window.print(); };<\/script>
 </body></html>`;
 
       const janela = window.open('', '_blank');
       if (!janela) { ui.toast('Libere pop-ups para imprimir.', 'erro'); return; }
-      janela.document.open();
       janela.document.write(html);
       janela.document.close();
     } catch (erro) {
